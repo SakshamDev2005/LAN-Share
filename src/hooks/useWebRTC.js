@@ -6,22 +6,30 @@ const ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
   // TURN — fallback relay when STUN fails (different networks, strict NAT, VPN)
-  // Uses Open Relay (free, no account needed — swap for your own in production)
-  {
-    urls: "turn:openrelay.metered.ca:80",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:openrelay.metered.ca:443",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turns:openrelay.metered.ca:443", // TURN over TLS — works through HTTPS firewalls
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
+  // Credentials are read from build-time env vars (VITE_TURN_USER / VITE_TURN_CRED).
+  // Fallback to the Open Relay free tier for local dev — replace with your own in production.
+  ...((import.meta.env?.VITE_TURN_USER && import.meta.env?.VITE_TURN_CRED) ? [
+    {
+      urls: "turn:openrelay.metered.ca:80",
+      username: import.meta.env.VITE_TURN_USER,
+      credential: import.meta.env.VITE_TURN_CRED,
+    },
+    {
+      urls: "turn:openrelay.metered.ca:443",
+      username: import.meta.env.VITE_TURN_USER,
+      credential: import.meta.env.VITE_TURN_CRED,
+    },
+    {
+      urls: "turns:openrelay.metered.ca:443",
+      username: import.meta.env.VITE_TURN_USER,
+      credential: import.meta.env.VITE_TURN_CRED,
+    },
+  ] : [
+    // Dev-only fallback: Open Relay free tier (not for production use)
+    { urls: "turn:openrelay.metered.ca:80",  username: "openrelayproject", credential: "openrelayproject" },
+    { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+    { urls: "turns:openrelay.metered.ca:443",username: "openrelayproject", credential: "openrelayproject" },
+  ]),
 ];
 
 // Auto-clear completed/errored/cancelled transfers after this many ms

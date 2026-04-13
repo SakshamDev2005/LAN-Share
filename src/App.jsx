@@ -14,13 +14,13 @@ function formatBytes(b) {
 
 function fileIcon(name = "") {
   const ext = name.split(".").pop().toLowerCase();
-  if (["jpg","jpeg","png","gif","webp","svg","avif"].includes(ext)) return "🖼";
-  if (["mp4","mov","avi","mkv","webm"].includes(ext)) return "🎬";
-  if (["mp3","wav","flac","ogg","m4a"].includes(ext)) return "🎵";
+  if (["jpg", "jpeg", "png", "gif", "webp", "svg", "avif"].includes(ext)) return "🖼";
+  if (["mp4", "mov", "avi", "mkv", "webm"].includes(ext)) return "🎬";
+  if (["mp3", "wav", "flac", "ogg", "m4a"].includes(ext)) return "🎵";
   if (["pdf"].includes(ext)) return "📄";
-  if (["zip","rar","7z","tar","gz"].includes(ext)) return "📦";
-  if (["js","ts","jsx","tsx","py","go","rs","c","cpp","java"].includes(ext)) return "🔧";
-  if (["doc","docx","txt","md"].includes(ext)) return "📝";
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return "📦";
+  if (["js", "ts", "jsx", "tsx", "py", "go", "rs", "c", "cpp", "java"].includes(ext)) return "🔧";
+  if (["doc", "docx", "txt", "md"].includes(ext)) return "📝";
   return "📁";
 }
 
@@ -54,7 +54,7 @@ function PeerCard({ peer, isSelected, onSelect }) {
         </div>
       </div>
       <div className="pc-pills">
-        {peer.os     && <span className="pill pill-os">{peer.os.name}</span>}
+        {peer.os && <span className="pill pill-os">{peer.os.name}</span>}
         {peer.browser && <span className="pill pill-br">{peer.browser.icon} {peer.browser.name}</span>}
       </div>
     </div>
@@ -294,7 +294,8 @@ function TransferRow({ t, onCancel }) {
           </span>
           {t.status === "done" && t.url && t.pendingSave && (
             <a href={t.url} download={t.fileName} className="download-link"
-               onClick={() => {/* user explicitly clicked save */}}>
+              rel="noopener noreferrer"
+              onClick={() => {/* user explicitly clicked save */ }}>
               ↓ Save
             </a>
           )}
@@ -524,7 +525,7 @@ export default function App() {
               <span className="panel-title">PUSH & TRANSFERS</span>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <span className="peer-count">{transfers.length}</span>
-                {transfers.some((t) => ["done","error","cancelled"].includes(t.status)) && (
+                {transfers.some((t) => ["done", "error", "cancelled"].includes(t.status)) && (
                   <button className="btn-sm" onClick={clearFinished}>Clear done</button>
                 )}
               </div>
@@ -547,7 +548,6 @@ export default function App() {
         <footer className="footer" role="contentinfo">
           <span>P2P via WebRTC — files never touch the server</span>
           <span className="footer-sep">·</span>
-          <span><code>{SIGNALING_URL}</code></span>
           {myIP && <><span className="footer-sep">·</span><span>IP: <code>{myIP}</code></span></>}
           {myShares.length > 0 && <><span className="footer-sep">·</span><span className="footer-sharing">Sharing {myShares.length} file{myShares.length !== 1 ? "s" : ""}</span></>}
         </footer>

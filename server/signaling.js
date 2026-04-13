@@ -11,14 +11,50 @@ const { randomUUID } = require("crypto");
 const PORT = process.env.PORT || 4000;
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || null; // set to your Vercel URL in prod
 
+// ─── Security constants ────────────────────────────────────────────────────────
+const MAX_PAYLOAD_BYTES   = 64 * 1024;   // 64 KB — rejects oversized messages
+const MAX_NAME_LENGTH     = 64;
+const MAX_UA_LENGTH       = 256;
+const MAX_SHARED_FILES    = 100;
+const MAX_FILENAME_LENGTH = 255;
+const RATE_LIMIT_WINDOW   = 5_000;       // ms
+const RATE_LIMIT_MAX      = 20;          // max mutating messages per window per client
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function str(val, maxLen) {
+  if (typeof val !== "string") return "";
+  return val.slice(0, maxLen);
+}
+
+function securityHeaders(res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Security-Policy", "default-src 'none'");
+}
+
+// ─── HTTP server (health check only) ─────────────────────────────────────────
+
 const httpServer = http.createServer((req, res) => {
-  // Health check — Railway uses this to confirm the service is alive
+  securityHeaders(res);
+
+  if (req.method !== "GET") {
+    res.writeHead(405, { "Content-Type": "application/json", Allow: "GET" });
+    res.end(JSON.stringify({ error: "Method Not Allowed" }));
+    return;
+  }
+
+  // Only expose peer count — not the full peer map
   res.writeHead(200, { "Content-Type": "application/json" });
   res.end(JSON.stringify({ status: "ok", peers: peers.size }));
 });
 
+// ─── WebSocket server ─────────────────────────────────────────────────────────
+
 const wss = new WebSocketServer({
   server: httpServer,
+  maxPayload: MAX_PAYLOAD_BYTES,
   verifyClient: ({ origin }, cb) => {
     if (!ALLOWED_ORIGIN) return cb(true); // no restriction set
     if (!origin) return cb(true);         // no origin header — allow (server-side clients)
@@ -54,9 +90,27 @@ function route(peerId, targetId, payload) {
   send(target.ws, { ...payload, from: peerId, fromName: senderMeta.name || "Unknown" });
 }
 
+// Simple in-memory rate limiter per peer
+function makeRateLimiter() {
+  let count = 0;
+  let windowStart = Date.now();
+  return function isRateLimited() {
+    const now = Date.now();
+    if (now - windowStart > RATE_LIMIT_WINDOW) {
+      count = 0;
+      windowStart = now;
+    }
+    count++;
+    return count > RATE_LIMIT_MAX;
+  };
+}
+
+// ─── Connection handler ───────────────────────────────────────────────────────
+
 wss.on("connection", (ws, req) => {
   const peerId = randomUUID();
   const serverSeenIP = extractClientIP(req);
+  const isRateLimited = makeRateLimiter();
 
   peers.set(peerId, {
     ws,
@@ -70,8 +124,11 @@ wss.on("connection", (ws, req) => {
   send(ws, { type: "welcome", peerId, serverSeenIP });
 
   ws.on("message", (raw) => {
+    // raw is already capped to MAX_PAYLOAD_BYTES by maxPayload option
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+
+    if (typeof msg !== "object" || msg === null) return;
 
     switch (msg.type) {
       case "ping":
@@ -79,18 +136,20 @@ wss.on("connection", (ws, req) => {
         break;
 
       case "register": {
+        if (isRateLimited()) return;
         const p = peers.get(peerId);
         if (p) {
           p.meta = {
             ...p.meta,
-            name:       msg.name       || "Unknown",
-            userAgent:  msg.userAgent  || "",
-            os:         msg.os         || null,
-            browser:    msg.browser    || null,
-            deviceType: msg.deviceType || null,
-            localIPs:   msg.localIPs   || [],
-            screen:     msg.screen     || null,
-            hardware:   msg.hardware   || null,
+            name:       str(msg.name, MAX_NAME_LENGTH)       || "Unknown",
+            userAgent:  str(msg.userAgent, MAX_UA_LENGTH),
+            // Accept only plain objects for structured fields; drop anything suspicious
+            os:         (msg.os         && typeof msg.os === "object"         && !Array.isArray(msg.os))         ? { name: str(msg.os.name, 64), short: str(msg.os.short, 16), icon: str(msg.os.icon, 8) }         : null,
+            browser:    (msg.browser    && typeof msg.browser === "object"    && !Array.isArray(msg.browser))    ? { name: str(msg.browser.name, 64), short: str(msg.browser.short, 16), icon: str(msg.browser.icon, 8) } : null,
+            deviceType: ["phone","tablet","desktop"].includes(msg.deviceType) ? msg.deviceType : null,
+            localIPs:   Array.isArray(msg.localIPs) ? msg.localIPs.slice(0, 8).map((ip) => str(ip, 45)).filter((ip) => /^[\d.a-f:]+$/.test(ip)) : [],
+            screen:     null,   // not forwarded — no need to expose to other peers
+            hardware:   null,   // not forwarded — no need to expose to other peers
           };
         }
         broadcastPeerList();
@@ -99,11 +158,18 @@ wss.on("connection", (ws, req) => {
       }
 
       case "update-shares": {
+        if (isRateLimited()) return;
         const p = peers.get(peerId);
         if (p) {
-          p.meta.sharedFiles = (msg.files || []).map(({ id, name, size, mimeType }) => ({
-            id, name, size, mimeType,
-          }));
+          const files = Array.isArray(msg.files) ? msg.files : [];
+          p.meta.sharedFiles = files
+            .slice(0, MAX_SHARED_FILES)
+            .map(({ id, name, size, mimeType }) => ({
+              id:       str(id, 64),
+              name:     str(name, MAX_FILENAME_LENGTH),
+              size:     typeof size === "number" && size >= 0 ? Math.floor(size) : 0,
+              mimeType: str(mimeType, 128),
+            }));
         }
         broadcastPeerList();
         break;
@@ -114,14 +180,20 @@ wss.on("connection", (ws, req) => {
       case "ice-candidate":
       case "file-request":
       case "file-not-found":
-        if (msg.to) route(peerId, msg.to, msg);
+        if (typeof msg.to === "string" && msg.to.length === 36) {
+          route(peerId, msg.to, msg);
+        }
         break;
+
+      // Silently ignore unknown message types
     }
   });
 
   ws.on("close", () => { peers.delete(peerId); broadcastPeerList(); });
   ws.on("error", () => { peers.delete(peerId); });
 });
+
+// ─── Start ────────────────────────────────────────────────────────────────────
 
 httpServer.listen(PORT, "0.0.0.0", () => {
   console.log(`\n🚀 LanShare signaling server on port ${PORT}\n`);
