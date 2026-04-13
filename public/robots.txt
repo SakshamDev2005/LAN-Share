@@ -1,0 +1,6 @@
+# LanShare — robots.txt
+User-agent: *
+Allow: /
+Disallow:
+
+Sitemap: https://lanshare.vercel.app/sitemap.xml

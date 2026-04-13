@@ -3,13 +3,136 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LanShare — P2P File Transfer</title>
+
+    <!-- ─── Primary Meta ──────────────────────────────────────────────── -->
+    <title>LanShare — Peer-to-Peer File Transfer Over Your Local Network</title>
+    <meta name="description" content="LanShare lets you transfer files between devices on the same Wi-Fi network using WebRTC — no server upload, no cloud, no sign-up. Fast, private, peer-to-peer." />
+    <meta name="keywords" content="LAN file transfer, peer to peer, WebRTC, local network sharing, P2P file sharing, no upload, private file transfer, browser file transfer, Wi-Fi file sharing" />
+    <meta name="author" content="Saksham" />
+    <link rel="me" href="https://github.com/SakshamDev2005" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://lanshare.vercel.app/" />
+
+    <!-- ─── Open Graph / Facebook ─────────────────────────────────────── -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://lanshare.vercel.app/" />
+    <meta property="og:title" content="LanShare — P2P File Transfer Over LAN" />
+    <meta property="og:description" content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — everything stays on your local network via WebRTC." />
+    <meta property="og:image" content="https://lanshare.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="LanShare" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- ─── Twitter Card ──────────────────────────────────────────────── -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://lanshare.vercel.app/" />
+    <meta name="twitter:title" content="LanShare — P2P File Transfer Over LAN" />
+    <meta name="twitter:description" content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — pure peer-to-peer via WebRTC." />
+    <meta name="twitter:image" content="https://lanshare.vercel.app/og-image.png" />
+
+    <!-- ─── Favicons & Theme ──────────────────────────────────────────── -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#080c10" />
+    <meta name="msapplication-TileColor" content="#080c10" />
+    <meta name="color-scheme" content="dark" />
+
+    <!-- ─── Fonts ─────────────────────────────────────────────────────── -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
+
+    <!-- ─── Structured Data — JSON-LD ─────────────────────────────────── -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "LanShare",
+      "url": "https://lanshare.vercel.app/",
+      "description": "Peer-to-peer file transfer over your local network. Uses WebRTC to send files directly between browsers — no cloud upload, completely private.",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Any (Web Browser)",
+      "browserRequirements": "Requires a modern browser with WebRTC support",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "Peer-to-peer file transfer via WebRTC",
+        "No cloud upload — files stay on your LAN",
+        "No account or sign-up required",
+        "Works across Windows, macOS, Linux, iOS, and Android",
+        "Drag-and-drop file sharing",
+        "Real-time transfer progress tracking",
+        "Automatic peer discovery on the same network"
+      ],
+      "screenshot": "https://lanshare.vercel.app/og-image.png",
+      "softwareVersion": "3.0",
+      "author": {
+        "@type": "Person",
+        "name": "Saksham",
+        "url": "https://github.com/SakshamDev2005"
+      }
+    }
+    </script>
+
+    <!-- ─── FAQ Schema ────────────────────────────────────────────────── -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How does LanShare transfer files?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "LanShare uses WebRTC to create a direct peer-to-peer connection between browsers on the same local network. Files are sent directly from one device to another — they never pass through a server or the cloud."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need to create an account to use LanShare?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. LanShare requires no sign-up, login, or account. Just open it in your browser on two devices connected to the same Wi-Fi and start sharing."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is LanShare free?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes, LanShare is completely free and open-source. There are no ads, no premium tiers, and no data collection."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What devices and browsers are supported?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "LanShare works on any modern browser that supports WebRTC, including Chrome, Firefox, Edge, and Safari on Windows, macOS, Linux, iOS, and Android."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is my data private?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Absolutely. Files are transferred directly between devices using an encrypted WebRTC data channel. No file data ever touches a remote server."
+          }
+        }
+      ]
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>

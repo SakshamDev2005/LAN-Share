@@ -337,9 +337,9 @@ function SetupModal({ onConnect }) {
 
   return (
     <div className="modal-overlay">
-      <div className="modal">
-        <div className="modal-logo"><span className="lb">[</span>LanShare<span className="lb">]</span></div>
-        <p className="modal-sub">P2P file sharing over your local network</p>
+      <div className="modal" role="dialog" aria-labelledby="setup-title" aria-describedby="setup-desc">
+        <h2 id="setup-title" className="modal-logo"><span className="lb">[</span>LanShare<span className="lb">]</span></h2>
+        <p id="setup-desc" className="modal-sub">P2P file sharing over your local network</p>
         <div className="field">
           <label>Your Display Name</label>
           <input value={name} onChange={(e) => setName(e.target.value)}
@@ -463,6 +463,7 @@ export default function App() {
             <span className="logo-sm"><span className="lb">[</span>LS<span className="lb">]</span></span>
             <span className="header-title">LanShare</span>
           </div>
+          <h1 className="sr-only">LanShare — Peer-to-Peer File Transfer Over Your Local Network</h1>
           <div className="header-center">
             <MyDeviceBadge deviceInfo={deviceInfo} myIP={myIP} name={config.name} />
           </div>
@@ -473,11 +474,18 @@ export default function App() {
           </div>
         </header>
 
+        <noscript>
+          <div style={{ padding: '40px', textAlign: 'center', color: '#c8d8e8', fontFamily: 'sans-serif' }}>
+            <h2>JavaScript Required</h2>
+            <p>LanShare requires JavaScript to establish peer-to-peer connections for file transfer. Please enable JavaScript in your browser settings.</p>
+          </div>
+        </noscript>
+
         {/* ── Main 4-column grid ── */}
         <main className="main">
 
           {/* Col 1: Peers */}
-          <section className="panel peers-panel">
+          <section className="panel peers-panel" aria-label="Discovered peers on the local network">
             <div className="panel-header">
               <span className="panel-title">PEERS</span>
               <span className="peer-count">{peers.length}</span>
@@ -536,7 +544,7 @@ export default function App() {
 
         </main>
 
-        <footer className="footer">
+        <footer className="footer" role="contentinfo">
           <span>P2P via WebRTC — files never touch the server</span>
           <span className="footer-sep">·</span>
           <span><code>{SIGNALING_URL}</code></span>
@@ -571,6 +579,9 @@ function GlobalStyles() {
       html { height: 100%; overflow: hidden; }
       body, #root { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; overflow: hidden; -webkit-text-size-adjust: 100%; }
       body::before { content: ""; position: fixed; inset: 0; background-image: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,160,0.01) 2px, rgba(0,229,160,0.01) 3px); pointer-events: none; z-index: 0; }
+
+      /* Screen-reader-only utility (hidden visually, available to crawlers & assistive tech) */
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
       .app { position: relative; z-index: 1; display: flex; flex-direction: column; height: var(--app-height); overflow: hidden; }
 
