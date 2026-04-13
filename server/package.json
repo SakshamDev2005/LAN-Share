@@ -1,0 +1,14 @@
+{
+  "name": "lanshare-server",
+  "version": "1.0.0",
+  "description": "LanShare WebSocket signaling server",
+  "main": "signaling.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node signaling.js",
+    "dev": "node --watch signaling.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
