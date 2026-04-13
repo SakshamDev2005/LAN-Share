@@ -20,7 +20,8 @@ const httpServer = http.createServer((req, res) => {
 const wss = new WebSocketServer({
   server: httpServer,
   verifyClient: ({ origin }, cb) => {
-    if (!ALLOWED_ORIGIN || !origin) return cb(true);
+    if (!ALLOWED_ORIGIN) return cb(true); // no restriction set
+    if (!origin) return cb(true);         // no origin header — allow (server-side clients)
     cb(origin === ALLOWED_ORIGIN, 403, "Forbidden");
   },
 });
@@ -122,6 +123,6 @@ wss.on("connection", (ws, req) => {
   ws.on("error", () => { peers.delete(peerId); });
 });
 
-httpServer.listen(PORT, () => {
+httpServer.listen(PORT, "0.0.0.0", () => {
   console.log(`\n🚀 LanShare signaling server on port ${PORT}\n`);
 });
