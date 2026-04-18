@@ -227,14 +227,14 @@ export function makeSpeedTracker() {
  * Decide how many parallel RTCDataChannels to use for a transfer.
  * Directly inspired by aria2 --max-connection-per-server.
  *
- *  < 4 MB  → 1 stream  (tiny file, no point splitting)
- *  4–8 MB  → 2 streams
- *  8–16 MB → 3 streams
- *  ≥ 16 MB → 4 streams
+ *  < 6 MB  → 2 streams
+ *  6–12 MB → 4 streams
+ *  12–18 MB → 6 streams
+ *  ≥ 18 MB → 8 streams
  */
 export function streamCount(fileSize) {
-  if (fileSize <   4 * 1024 * 1024) return 1;
-  if (fileSize <   8 * 1024 * 1024) return 2;
-  if (fileSize <  16 * 1024 * 1024) return 3;
-  return 4;
+  if (fileSize <   6 * 1024 * 1024) return 2;
+  if (fileSize <  12 * 1024 * 1024) return 4;
+  if (fileSize <  18 * 1024 * 1024) return 6;
+  return 8;
 }
