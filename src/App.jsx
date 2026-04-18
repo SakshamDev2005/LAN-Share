@@ -12,6 +12,13 @@ function formatBytes(b) {
   return `${(b / Math.pow(k, i)).toFixed(1)} ${s[i]}`;
 }
 
+function formatSpeed(bps) {
+  if (!bps) return null;
+  const k = 1024, s = ["B/s", "KB/s", "MB/s", "GB/s"];
+  const i = Math.min(3, Math.floor(Math.log(bps) / Math.log(k)));
+  return `${(bps / Math.pow(k, i)).toFixed(1)} ${s[i]}`;
+}
+
 function fileIcon(name = "") {
   const ext = name.split(".").pop().toLowerCase();
   if (["jpg", "jpeg", "png", "gif", "webp", "svg", "avif"].includes(ext)) return "🖼";
@@ -292,6 +299,9 @@ function TransferRow({ t, onCancel }) {
               ? "unavailable"
               : t.status}
           </span>
+          {active && t.speed > 0 && (
+            <span className="transfer-speed">{formatSpeed(t.speed)}</span>
+          )}
           {t.status === "done" && t.url && t.pendingSave && (
             <a href={t.url} download={t.fileName} className="download-link"
               rel="noopener noreferrer"
@@ -708,6 +718,7 @@ function GlobalStyles() {
       .progress-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--green)); border-radius: 2px; transition: width 0.2s ease; }
       .transfer-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       .transfer-pct { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
+      .transfer-speed { font-family: var(--font-mono); font-size: 10px; color: var(--amber); margin-left: auto; }
       .transfer-status { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.5px; padding: 1px 5px; border-radius: 3px; }
       .transfer-status.transferring { background: rgba(30,144,255,0.15); color: var(--blue); }
       .transfer-status.connecting { background: rgba(245,166,35,0.15); color: var(--amber); }

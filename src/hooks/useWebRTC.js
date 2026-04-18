@@ -1,6 +1,13 @@
-import { useRef, useCallback, useState } from "react";
+import { useRef, useCallback, useState, useEffect } from "react";
+import {
+  CHUNK_SIZE,
+  maybeCompress,
+  decompress,
+  sendSegment,
+  makeSpeedTracker,
+  streamCount,
+} from "../utils/transferEngine.js";
 
-const CHUNK_SIZE = 65536;
 const ICE_SERVERS = [
   // STUN — tried first, enables direct P2P or simple NAT traversal (free, no relay)
   { urls: "stun:stun.l.google.com:19302" },
@@ -26,22 +33,29 @@ const ICE_SERVERS = [
     },
   ] : [
     // Dev-only fallback: Open Relay free tier (not for production use)
-    { urls: "turn:openrelay.metered.ca:80",  username: "openrelayproject", credential: "openrelayproject" },
-    { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
-    { urls: "turns:openrelay.metered.ca:443",username: "openrelayproject", credential: "openrelayproject" },
+    { urls: "turn:openrelay.metered.ca:80",   username: "openrelayproject", credential: "openrelayproject" },
+    { urls: "turn:openrelay.metered.ca:443",  username: "openrelayproject", credential: "openrelayproject" },
+    { urls: "turns:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
   ]),
 ];
 
 // Auto-clear completed/errored/cancelled transfers after this many ms
 const AUTO_CLEAR_MS = 60_000;
 
+// Speed UI tick interval (ms)
+const SPEED_TICK_MS = 300;
+
 export function useWebRTC(myId, signalingRef) {
-  const pcsRef = useRef(new Map());          // peerId → RTCPeerConnection
-  // Keyed by channelId (channel.label) — NOT peerId — so concurrent transfers
-  // from the same peer each get their own independent receive state.
-  const receiveStateRef = useRef(new Map()); // channelId → { meta, chunks, received, transferId }
-  const sharedFilesRef = useRef(new Map());  // fileId → File
-  const cancelledRef = useRef(new Set());    // set of cancelled transferIds
+  const pcsRef          = useRef(new Map()); // peerId → RTCPeerConnection
+  // Receive state, keyed by base transferId (not channel label) so that all
+  // parallel segments share the same pre-allocated Uint8Array.
+  // Shape: transferId → {
+  //   meta, buf: Uint8Array, received: number, streamsLeft: number,
+  //   transferId, speedTracker
+  // }
+  const recvStateRef    = useRef(new Map());
+  const sharedFilesRef  = useRef(new Map()); // fileId → File
+  const cancelledRef    = useRef(new Set()); // set of cancelled transferIds
 
   const [transfers, setTransfers] = useState([]);
 
@@ -55,71 +69,135 @@ export function useWebRTC(myId, signalingRef) {
     setTimeout(() => setTransfers((prev) => prev.filter((t) => t.id !== id)), AUTO_CLEAR_MS);
   }, []);
 
-  // ─── DataChannel setup ────────────────────────────────────────────────────────
+  // ─── Speed UI tick ────────────────────────────────────────────────────────────
+  // Every SPEED_TICK_MS we read all active trackers and push speed into state.
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTransfers((prev) => {
+        let anyActive = false;
+        const next = prev.map((t) => {
+          if (t.status !== "transferring") return t;
+          anyActive = true;
+          const state = recvStateRef.current.get(t.id);
+          const speed = state?.speedTracker?.getSpeed() ?? t._speedTracker?.getSpeed() ?? 0;
+          return speed !== t.speed ? { ...t, speed } : t;
+        });
+        return anyActive ? next : prev;
+      });
+    }, SPEED_TICK_MS);
+    return () => clearInterval(interval);
+  }, []);
+
+  // ─── Single-channel receiver setup ──────────────────────────────────────────
+  // For a parallel transfer, each segment arrives on its own channel.
+  // The channel label encodes: "<transferId>:<segIndex>:<segStart>:<segEnd>"
+  // For backwards-compatible single-stream sends the label is just transferId.
   const setupDataChannel = useCallback((channel, peerId, peerName) => {
     channel.binaryType = "arraybuffer";
-    // Use channel label as the per-transfer key (sender sets label = transferId)
-    const channelId = channel.label || `ch-${Math.random().toString(36).slice(2)}`;
+
+    // Parse label
+    const parts = channel.label.split(":");
+    const transferId = parts[0];
+    const segStart   = parts.length >= 4 ? parseInt(parts[2], 10) : 0;
+    // segEnd will be overridden by meta.size for single-stream
+
+    let segReceived = 0;
 
     channel.onclose = () => {
-      const state = receiveStateRef.current.get(channelId);
-      if (state && state.received < (state.meta?.size ?? Infinity)) {
-        if (!cancelledRef.current.has(state.transferId)) {
-          updateTransfer(state.transferId, { status: "error" });
-          scheduleAutoClear(state.transferId);
+      const state = recvStateRef.current.get(transferId);
+      if (!state) return;
+      // Only fail if this segment didn't finish and transfer isn't done yet
+      if (state.streamsLeft > 0 && state.received < state.meta.transferSize) {
+        if (!cancelledRef.current.has(transferId)) {
+          updateTransfer(transferId, { status: "error" });
+          scheduleAutoClear(transferId);
+          recvStateRef.current.delete(transferId);
         }
       }
-      receiveStateRef.current.delete(channelId);
     };
 
-    channel.onmessage = (event) => {
+    channel.onmessage = async (event) => {
       if (typeof event.data === "string") {
+        // ── Metadata packet ──────────────────────────────────────────────────
         const meta = JSON.parse(event.data);
         if (meta.type !== "file-meta") return;
-        const transferId = `recv-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        receiveStateRef.current.set(channelId, { meta, chunks: [], received: 0, transferId });
-        addTransfer({
-          id: transferId, direction: "incoming",
-          peerName, fileName: meta.name, fileSize: meta.size,
-          progress: 0, status: "transferring", url: null, pendingSave: false,
-        });
+
+        if (!recvStateRef.current.has(transferId)) {
+          // First segment to arrive — initialise shared receive state
+          const speedTracker = makeSpeedTracker();
+          recvStateRef.current.set(transferId, {
+            meta,
+            // Pre-allocate for the WIRE size (compressed or raw)
+            buf: new Uint8Array(meta.transferSize),
+            received: 0,
+            streamsLeft: meta.numStreams ?? 1,
+            transferId,
+            speedTracker,
+          });
+          addTransfer({
+            id: transferId, direction: "incoming",
+            peerName, fileName: meta.name,
+            fileSize: meta.size,           // original (decompressed) size for UI
+            progress: 0, status: "transferring", url: null, pendingSave: false,
+            speed: 0,
+          });
+        }
       } else {
-        const state = receiveStateRef.current.get(channelId);
+        // ── Data chunk ───────────────────────────────────────────────────────
+        const state = recvStateRef.current.get(transferId);
         if (!state) return;
 
-        if (cancelledRef.current.has(state.transferId)) {
-          receiveStateRef.current.delete(channelId);
+        if (cancelledRef.current.has(transferId)) {
+          recvStateRef.current.delete(transferId);
           return;
         }
 
-        state.chunks.push(event.data);
-        state.received += event.data.byteLength;
-        updateTransfer(state.transferId, {
-          progress: Math.min(100, Math.round((state.received / state.meta.size) * 100)),
-        });
+        const chunk = new Uint8Array(event.data);
+        // Write chunk at its absolute byte offset (segStart + bytes-so-far-in-this-seg)
+        state.buf.set(chunk, segStart + segReceived);
+        segReceived   += chunk.byteLength;
+        state.received += chunk.byteLength;
+        state.speedTracker.record(chunk.byteLength);
 
-        if (state.received >= state.meta.size) {
-          const blob = new Blob(state.chunks, { type: state.meta.mimeType });
-          const url = URL.createObjectURL(blob);
-          // pendingSave=true → UI shows a Save button; no auto-download
-          updateTransfer(state.transferId, { status: "done", progress: 100, url, pendingSave: true });
-          scheduleAutoClear(state.transferId);
-          receiveStateRef.current.delete(channelId);
+        // Progress based on wire bytes received vs total wire size
+        const progress = Math.min(100, Math.round((state.received / state.meta.transferSize) * 100));
+        updateTransfer(transferId, { progress });
+
+        // Segment done?
+        if (state.received >= state.meta.transferSize) {
+          state.streamsLeft = 0; // all segments accounted for
+          recvStateRef.current.delete(transferId);
+
+          let finalBuffer = state.buf.buffer;
+          if (state.meta.compressed) {
+            try {
+              finalBuffer = await decompress(finalBuffer);
+            } catch {
+              updateTransfer(transferId, { status: "error" });
+              scheduleAutoClear(transferId);
+              return;
+            }
+          }
+
+          const blob = new Blob([finalBuffer], { type: state.meta.mimeType });
+          const url  = URL.createObjectURL(blob);
+          updateTransfer(transferId, { status: "done", progress: 100, url, pendingSave: true, speed: 0 });
+          scheduleAutoClear(transferId);
         }
       }
     };
 
     channel.onerror = () => {
-      const state = receiveStateRef.current.get(channelId);
+      const state = recvStateRef.current.get(transferId);
       if (state) {
-        updateTransfer(state.transferId, { status: "error" });
-        scheduleAutoClear(state.transferId);
-        receiveStateRef.current.delete(channelId);
+        updateTransfer(transferId, { status: "error" });
+        scheduleAutoClear(transferId);
+        recvStateRef.current.delete(transferId);
       }
     };
   }, [addTransfer, updateTransfer, scheduleAutoClear]);
 
-  // ─── RTCPeerConnection factory ────────────────────────────────────────────────
+  // ─── RTCPeerConnection factory ───────────────────────────────────────────────
   const getOrCreatePC = useCallback((peerId, peerName) => {
     if (pcsRef.current.has(peerId)) return pcsRef.current.get(peerId);
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
@@ -135,94 +213,158 @@ export function useWebRTC(myId, signalingRef) {
     return pc;
   }, [setupDataChannel, signalingRef]);
 
-  // ─── Core file sender ─────────────────────────────────────────────────────────
+  // ─── Core file sender ────────────────────────────────────────────────────────
   const sendFile = useCallback(async (peerId, peerName, file) => {
     const transferId = `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const speedTracker = makeSpeedTracker();
+
     addTransfer({
       id: transferId, direction: "outgoing",
       peerName, fileName: file.name, fileSize: file.size,
-      progress: 0, status: "connecting", url: null,
+      progress: 0, status: "connecting", url: null, speed: 0,
+      _speedTracker: speedTracker, // store ref for speed UI tick
     });
 
-    const pc = getOrCreatePC(peerId, peerName);
-    // Label = transferId so receiver's setupDataChannel keys state by it
-    const channel = pc.createDataChannel(transferId, { ordered: true });
-    setupDataChannel(channel, peerId, peerName);
-
-    channel.onopen = () => {
-      if (cancelledRef.current.has(transferId)) {
-        channel.close();
-        updateTransfer(transferId, { status: "cancelled" });
-        scheduleAutoClear(transferId);
-        return;
-      }
-      updateTransfer(transferId, { status: "transferring" });
-      channel.send(JSON.stringify({
-        type: "file-meta", name: file.name, size: file.size,
-        mimeType: file.type || "application/octet-stream",
-        totalChunks: Math.ceil(file.size / CHUNK_SIZE),
-      }));
-
-      let offset = 0;
-
-      const sendNextChunk = () => {
-        if (cancelledRef.current.has(transferId)) {
-          channel.close();
-          updateTransfer(transferId, { status: "cancelled" });
-          scheduleAutoClear(transferId);
-          return;
-        }
-        if (offset >= file.size) {
-          updateTransfer(transferId, { status: "done", progress: 100 });
-          scheduleAutoClear(transferId);
-          return;
-        }
-        // Backpressure via bufferedamountlow event (no setTimeout polling)
-        if (channel.bufferedAmount > CHUNK_SIZE * 8) {
-          channel.bufferedAmountLowThreshold = CHUNK_SIZE * 2;
-          channel.onbufferedamountlow = () => {
-            channel.onbufferedamountlow = null;
-            sendNextChunk();
-          };
-          return;
-        }
-        file.slice(offset, offset + CHUNK_SIZE).arrayBuffer().then((buf) => {
-          if (channel.readyState !== "open") return;
-          channel.send(buf);
-          offset += buf.byteLength;
-          updateTransfer(transferId, { progress: Math.min(100, Math.round((offset / file.size) * 100)) });
-          sendNextChunk();
-        });
-      };
-
-      sendNextChunk();
-    };
-
-    channel.onerror = () => {
+    // ── 1. Full file read-ahead (opt 5) ─────────────────────────────────────
+    // Reads the whole file into RAM once; all slices are O(1) ArrayBuffer.slice()
+    let rawBuffer;
+    try {
+      rawBuffer = await file.arrayBuffer();
+    } catch {
       updateTransfer(transferId, { status: "error" });
       scheduleAutoClear(transferId);
+      return;
+    }
+
+    if (cancelledRef.current.has(transferId)) {
+      updateTransfer(transferId, { status: "cancelled" });
+      scheduleAutoClear(transferId);
+      return;
+    }
+
+    // ── 2. gzip compression (opt 2) ─────────────────────────────────────────
+    const { data: wireBuffer, compressed } =
+      await maybeCompress(rawBuffer, file.name, file.type || "application/octet-stream");
+
+    const wireSize = wireBuffer.byteLength;
+
+    // ── 3. Parallel streams (opt 1, aria2 style) ────────────────────────────
+    const nStreams = streamCount(wireSize);
+    const segSize  = Math.ceil(wireSize / nStreams);
+
+    const pc = getOrCreatePC(peerId, peerName);
+
+    // Meta object is the same for every segment; receivers key on transferId
+    const meta = {
+      type:         "file-meta",
+      name:         file.name,
+      mimeType:     file.type || "application/octet-stream",
+      size:         file.size,          // original (decompressed) size
+      transferSize: wireSize,           // wire (possibly compressed) size
+      compressed,
+      numStreams:   nStreams,
+      totalChunks:  Math.ceil(wireSize / CHUNK_SIZE),
     };
 
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    signalingRef.current?.({ type: "offer", to: peerId, offer });
+    let totalSent   = 0;
+    let doneStreams  = 0;
+    let errored      = false;
+
+    updateTransfer(transferId, { status: "transferring" });
+
+    // Open N channels in parallel
+    const channelPromises = Array.from({ length: nStreams }, (_, i) => {
+      return new Promise((resolve, reject) => {
+        const segStart = i * segSize;
+        const segEnd   = Math.min(segStart + segSize, wireSize);
+        // Label encodes segment info so receiver can write at correct offset
+        const label    = `${transferId}:${i}:${segStart}:${segEnd}`;
+        const channel  = pc.createDataChannel(label, { ordered: true });
+        setupDataChannel(channel, peerId, peerName);
+
+        channel.onopen = () => {
+          if (cancelledRef.current.has(transferId)) {
+            channel.close();
+            updateTransfer(transferId, { status: "cancelled" });
+            scheduleAutoClear(transferId);
+            reject(new Error("cancelled"));
+            return;
+          }
+
+          // Send metadata first
+          channel.send(JSON.stringify(meta));
+
+          // ── Event-driven segment send (opt 3) ──
+          sendSegment(channel, wireBuffer, segStart, segEnd, {
+            isCancelled: () => cancelledRef.current.has(transferId),
+            speedTracker,
+            onProgress: (bytes) => {
+              totalSent += bytes;
+              const progress = Math.min(100, Math.round((totalSent / wireSize) * 100));
+              updateTransfer(transferId, { progress });
+            },
+            onDone: () => {
+              channel.close();
+              doneStreams++;
+              if (doneStreams === nStreams && !errored) {
+                updateTransfer(transferId, { status: "done", progress: 100, speed: 0 });
+                scheduleAutoClear(transferId);
+                resolve();
+              }
+            },
+            onError: (err) => {
+              if (!errored) {
+                errored = true;
+                updateTransfer(transferId, { status: "error" });
+                scheduleAutoClear(transferId);
+              }
+              reject(err);
+            },
+          });
+        };
+
+        channel.onerror = () => {
+          if (!errored) {
+            errored = true;
+            updateTransfer(transferId, { status: "error" });
+            scheduleAutoClear(transferId);
+          }
+          reject(new Error("channel error"));
+        };
+      });
+    });
+
+    // Kick off WebRTC negotiation (parallel with channel setup)
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      signalingRef.current?.({ type: "offer", to: peerId, offer });
+      // Channel promises resolve/reject independently; we don't need to await them here
+      Promise.allSettled(channelPromises); // suppress unhandled-rejection warning
+    } catch {
+      if (!errored) {
+        errored = true;
+        updateTransfer(transferId, { status: "error" });
+        scheduleAutoClear(transferId);
+      }
+    }
   }, [getOrCreatePC, setupDataChannel, addTransfer, updateTransfer, scheduleAutoClear, signalingRef]);
 
-  // ─── Cancel a transfer ────────────────────────────────────────────────────────
+  // ─── Cancel a transfer ───────────────────────────────────────────────────────
   const cancelTransfer = useCallback((transferId) => {
     cancelledRef.current.add(transferId);
     updateTransfer(transferId, { status: "cancelled" });
     scheduleAutoClear(transferId);
   }, [updateTransfer, scheduleAutoClear]);
 
-  // ─── Clear finished transfers ─────────────────────────────────────────────────
+  // ─── Clear finished transfers ────────────────────────────────────────────────
   const clearFinished = useCallback(() => {
     setTransfers((prev) =>
       prev.filter((t) => t.status === "transferring" || t.status === "connecting")
     );
   }, []);
 
-  // ─── Shared files management ──────────────────────────────────────────────────
+  // ─── Shared files management ─────────────────────────────────────────────────
   const setSharedFiles = useCallback((files) => {
     sharedFilesRef.current = new Map(files.map((f) => [f.id, f.file]));
     signalingRef.current?.({
@@ -231,19 +373,18 @@ export function useWebRTC(myId, signalingRef) {
     });
   }, [signalingRef]);
 
-  // ─── Request a file from another peer ────────────────────────────────────────
+  // ─── Request a file from another peer ───────────────────────────────────────
   const requestFile = useCallback((peerId, peerName, fileId, fileName, fileSize) => {
     const transferId = `req-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     addTransfer({
       id: transferId, direction: "incoming",
       peerName, fileName, fileSize,
-      progress: 0, status: "connecting", url: null,
+      progress: 0, status: "connecting", url: null, speed: 0,
     });
-    // Pass transferId so owner can echo it back in file-not-found
     signalingRef.current?.({ type: "file-request", to: peerId, fileId, transferId });
   }, [signalingRef, addTransfer]);
 
-  // ─── Signaling message handler ────────────────────────────────────────────────
+  // ─── Signaling message handler ───────────────────────────────────────────────
   const handleSignalingMessage = useCallback(async (msg) => {
     const { type, from, fromName } = msg;
 
@@ -269,7 +410,6 @@ export function useWebRTC(myId, signalingRef) {
       if (file) {
         sendFile(from, fromName || "Peer", file);
       } else {
-        // File was removed — tell requester immediately so they don't hang
         signalingRef.current?.({ type: "file-not-found", to: from, transferId: msg.transferId });
       }
 
