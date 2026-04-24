@@ -1,65 +1,69 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-2XZPKH2VTS"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-2XZPKH2VTS');
-    </script>
 
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<head>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-2XZPKH2VTS"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag('js', new Date());
+    gtag('config', 'G-2XZPKH2VTS');
+  </script>
 
-    <!-- ─── Primary Meta ──────────────────────────────────────────────── -->
-    <title>LanShare — Peer-to-Peer File Transfer Over Your Local Network</title>
-    <meta name="description" content="LanShare lets you transfer files between devices on the same Wi-Fi network using WebRTC — no server upload, no cloud, no sign-up. Fast, private, peer-to-peer." />
-    <meta name="keywords" content="LAN file transfer, peer to peer, WebRTC, local network sharing, P2P file sharing, no upload, private file transfer, browser file transfer, Wi-Fi file sharing" />
-    <meta name="author" content="Saksham" />
-    <link rel="me" href="https://github.com/SakshamDev2005" />
-    <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://lanshare.vercel.app/" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- ─── Open Graph / Facebook ─────────────────────────────────────── -->
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://lanshare.vercel.app/" />
-    <meta property="og:title" content="LanShare — P2P File Transfer Over LAN" />
-    <meta property="og:description" content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — everything stays on your local network via WebRTC." />
-    <meta property="og:image" content="https://lanshare.vercel.app/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:site_name" content="LanShare" />
-    <meta property="og:locale" content="en_US" />
+  <!-- ─── Primary Meta ──────────────────────────────────────────────── -->
+  <title>LanShare — Peer-to-Peer File Transfer Over Your Local Network</title>
+  <meta name="description"
+    content="LanShare lets you transfer files between devices on the same Wi-Fi network using WebRTC — no server upload, no cloud, no sign-up. Fast, private, peer-to-peer." />
+  <meta name="keywords"
+    content="LAN file transfer, peer to peer, WebRTC, local network sharing, P2P file sharing, no upload, private file transfer, browser file transfer, Wi-Fi file sharing" />
+  <meta name="author" content="Saksham" />
+  <link rel="me" href="https://github.com/SakshamDev2005" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://lanshare.vercel.app/" />
 
-    <!-- ─── Twitter Card ──────────────────────────────────────────────── -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:url" content="https://lanshare.vercel.app/" />
-    <meta name="twitter:title" content="LanShare — P2P File Transfer Over LAN" />
-    <meta name="twitter:description" content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — pure peer-to-peer via WebRTC." />
-    <meta name="twitter:image" content="https://lanshare.vercel.app/og-image.png" />
+  <!-- ─── Open Graph / Facebook ─────────────────────────────────────── -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://lanshare.vercel.app/" />
+  <meta property="og:title" content="LanShare — P2P File Transfer Over LAN" />
+  <meta property="og:description"
+    content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — everything stays on your local network via WebRTC." />
+  <meta property="og:image" content="https://lanshare.vercel.app/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:site_name" content="LanShare" />
+  <meta property="og:locale" content="en_US" />
 
-    <!-- ─── Favicons & Theme ──────────────────────────────────────────── -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#080c10" />
-    <meta name="msapplication-TileColor" content="#080c10" />
-    <meta name="color-scheme" content="dark" />
+  <!-- ─── Twitter Card ──────────────────────────────────────────────── -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:url" content="https://lanshare.vercel.app/" />
+  <meta name="twitter:title" content="LanShare — P2P File Transfer Over LAN" />
+  <meta name="twitter:description"
+    content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — pure peer-to-peer via WebRTC." />
+  <meta name="twitter:image" content="https://lanshare.vercel.app/og-image.png" />
 
-    <!-- ─── Fonts ─────────────────────────────────────────────────────── -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+  <!-- ─── Favicons & Theme ──────────────────────────────────────────── -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#080c10" />
+  <meta name="msapplication-TileColor" content="#080c10" />
+  <meta name="color-scheme" content="dark" />
 
-    <!-- ─── Structured Data — JSON-LD ─────────────────────────────────── -->
-    <script type="application/ld+json">
+  <!-- ─── Fonts ─────────────────────────────────────────────────────── -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet" />
+
+  <!-- ─── Structured Data — JSON-LD ─────────────────────────────────── -->
+  <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
@@ -93,8 +97,8 @@
     }
     </script>
 
-    <!-- ─── FAQ Schema ────────────────────────────────────────────────── -->
-    <script type="application/ld+json">
+  <!-- ─── FAQ Schema ────────────────────────────────────────────────── -->
+  <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "FAQPage",
@@ -142,16 +146,11 @@
       ]
     }
     </script>
-  </head>
-  <body>
-    <!-- A hidden form for Netlify to detect -->
-    <form name="feedback" data-netlify="true" netlify-honeypot="bot-field" hidden>
-      <input type="text" name="name" />
-      <input type="email" name="email" />
-      <input type="text" name="type" />
-      <textarea name="message"></textarea>
-    </form>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+
 </html>
