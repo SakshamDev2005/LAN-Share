@@ -232,11 +232,27 @@ function FeedbackModal({ onClose }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setSending(true);
-    // Simulate sending — in production, wire this to a real endpoint
-    setTimeout(() => {
-      setSending(false);
-      setSubmitted(true);
-    }, 1200);
+
+    const encode = (data) => {
+      return Object.keys(data)
+        .map((key) => encodeURIComponent(key) + "=" + encodeURIComponent(data[key]))
+        .join("&");
+    };
+
+    fetch("/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: encode({ "form-name": "feedback", ...formData }),
+    })
+      .then(() => {
+        setSending(false);
+        setSubmitted(true);
+      })
+      .catch((error) => {
+        console.error("Feedback submission error:", error);
+        setSending(false);
+        alert("Failed to send feedback. Please try again.");
+      });
   };
 
   if (submitted) {
