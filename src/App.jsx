@@ -3,6 +3,88 @@ import { useSignaling } from "./hooks/useSignaling.js";
 import { useWebRTC } from "./hooks/useWebRTC.js";
 import { collectDeviceInfo } from "./utils/deviceInfo.js";
 
+// ─── SVG Icon Components ─────────────────────────────────────────────────────
+
+function GitHubIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z" />
+    </svg>
+  );
+}
+
+function DiscordIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z" />
+    </svg>
+  );
+}
+
+function GlobeIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="2" y1="12" x2="22" y2="12" />
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+    </svg>
+  );
+}
+
+function FeedbackIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </svg>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="18" x2="21" y2="18" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="22" y1="2" x2="11" y2="13" />
+      <polygon points="22 2 15 22 11 13 2 9 22 2" />
+    </svg>
+  );
+}
+
+function CheckCircleIcon() {
+  return (
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--green)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+      <polyline points="22 4 12 14.01 9 11.01" />
+    </svg>
+  );
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatBytes(b) {
@@ -38,6 +120,317 @@ function bestIP(peer) {
 
 function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// ─── Navbar ───────────────────────────────────────────────────────────────────
+
+function Navbar({ activePage, onNavigate, onOpenFeedback }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems = [
+    { id: "app", label: "Transfer", emoji: "⚡" },
+    { id: "guide", label: "Guide", icon: <BookIcon /> },
+  ];
+
+  const handleNav = (id) => {
+    if (id === "feedback") {
+      onOpenFeedback();
+    } else {
+      onNavigate(id);
+    }
+    setMobileOpen(false);
+  };
+
+  return (
+    <nav className="navbar" role="navigation" aria-label="Main navigation">
+      <div className="nav-inner">
+        {/* Logo */}
+        <div className="nav-brand" onClick={() => handleNav("app")} role="button" tabIndex={0}
+          onKeyDown={(e) => e.key === "Enter" && handleNav("app")}>
+          <span className="nav-logo-bracket">[</span>
+          <span className="nav-logo-text">LanShare</span>
+          <span className="nav-logo-bracket">]</span>
+          <span className="nav-version">v3</span>
+        </div>
+
+        {/* Desktop nav links */}
+        <div className="nav-links">
+          {navItems.map((item) => (
+            <button key={item.id}
+              className={`nav-link ${activePage === item.id ? "active" : ""}`}
+              onClick={() => handleNav(item.id)}>
+              {item.icon || <span className="nav-link-emoji">{item.emoji}</span>}
+              <span>{item.label}</span>
+            </button>
+          ))}
+          <button className="nav-link" onClick={() => handleNav("feedback")}>
+            <FeedbackIcon />
+            <span>Feedback</span>
+          </button>
+        </div>
+
+        {/* Social icons */}
+        <div className="nav-socials">
+          <a href="https://github.com/Sakshamdev2005" target="_blank" rel="noopener noreferrer"
+            className="nav-social-link" title="GitHub" aria-label="GitHub Profile">
+            <GitHubIcon />
+          </a>
+          <a href="https://syberverse.netlify.app" target="_blank" rel="noopener noreferrer"
+            className="nav-social-link nav-social-sv" title="SyberVerse" aria-label="Visit SyberVerse">
+            <GlobeIcon />
+          </a>
+        </div>
+
+        {/* Mobile hamburger */}
+        <button className="nav-hamburger" onClick={() => setMobileOpen(!mobileOpen)}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}>
+          {mobileOpen ? <CloseIcon /> : <MenuIcon />}
+        </button>
+      </div>
+
+      {/* Mobile dropdown */}
+      {mobileOpen && (
+        <div className="nav-mobile-menu">
+          {navItems.map((item) => (
+            <button key={item.id}
+              className={`nav-mobile-link ${activePage === item.id ? "active" : ""}`}
+              onClick={() => handleNav(item.id)}>
+              {item.icon || <span>{item.emoji}</span>}
+              <span>{item.label}</span>
+            </button>
+          ))}
+          <button className="nav-mobile-link" onClick={() => handleNav("feedback")}>
+            <FeedbackIcon />
+            <span>Feedback</span>
+          </button>
+          <div className="nav-mobile-divider" />
+          <div className="nav-mobile-socials">
+            <a href="https://github.com/Sakshamdev2005" target="_blank" rel="noopener noreferrer"
+              className="nav-social-link" aria-label="GitHub"><GitHubIcon /></a>
+            <a href="https://twitter.com/" target="_blank" rel="noopener noreferrer"
+              className="nav-social-link" aria-label="X"><XIcon /></a>
+            <a href="https://discord.gg/" target="_blank" rel="noopener noreferrer"
+              className="nav-social-link" aria-label="Discord"><DiscordIcon /></a>
+            <a href="https://syberverse.netlify.app" target="_blank" rel="noopener noreferrer"
+              className="nav-social-link" aria-label="SyberVerse">
+              <GlobeIcon />
+            </a>
+          </div>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+// ─── Feedback Modal ───────────────────────────────────────────────────────────
+
+function FeedbackModal({ onClose }) {
+  const [formData, setFormData] = useState({ name: "", email: "", type: "feedback", message: "" });
+  const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setSending(true);
+    // Simulate sending — in production, wire this to a real endpoint
+    setTimeout(() => {
+      setSending(false);
+      setSubmitted(true);
+    }, 1200);
+  };
+
+  if (submitted) {
+    return (
+      <div className="modal-overlay" onClick={onClose}>
+        <div className="feedback-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="feedback-success">
+            <CheckCircleIcon />
+            <h3>Thanks for your feedback!</h3>
+            <p>We'll review your message and get back to you if needed.</p>
+            <button className="btn-connect" onClick={onClose}>Close</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="feedback-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="feedback-header">
+          <h2><FeedbackIcon /> Send Feedback</h2>
+          <button className="feedback-close" onClick={onClose} aria-label="Close"><CloseIcon /></button>
+        </div>
+        <p className="feedback-sub">Help us improve LanShare! Report bugs, suggest features, or share your thoughts.</p>
+        <form onSubmit={handleSubmit} className="feedback-form">
+          <div className="feedback-row">
+            <div className="field">
+              <label>Name</label>
+              <input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Your name" required />
+            </div>
+            <div className="field">
+              <label>Email (optional)</label>
+              <input type="email" value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                placeholder="your@email.com" />
+            </div>
+          </div>
+          <div className="field">
+            <label>Type</label>
+            <div className="feedback-type-group">
+              {["feedback", "bug", "feature", "other"].map((t) => (
+                <button type="button" key={t}
+                  className={`feedback-type-btn ${formData.type === t ? "active" : ""}`}
+                  onClick={() => setFormData({ ...formData, type: t })}>
+                  {t === "feedback" ? "💬" : t === "bug" ? "🐛" : t === "feature" ? "✨" : "📝"} {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <label>Message</label>
+            <textarea value={formData.message}
+              onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+              placeholder="Tell us what's on your mind..."
+              rows={5} required />
+          </div>
+          <button type="submit" className="btn-connect feedback-submit" disabled={sending}>
+            {sending ? "Sending..." : <><SendIcon /> Submit Feedback</>}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─── Blog / Guide Page ────────────────────────────────────────────────────────
+
+function GuidePage({ onBack }) {
+  const guides = [
+    {
+      id: 1,
+      icon: "🚀",
+      title: "Getting Started with LanShare",
+      date: "Apr 2026",
+      tag: "Beginner",
+      tagColor: "green",
+      content: [
+        "Open LanShare in a modern browser on two devices connected to the same Wi-Fi network.",
+        "Enter a display name (or let LanShare auto-detect your device) and click \"Connect\".",
+        "Your device will automatically discover other LanShare users on the same LAN.",
+        "That's it — no accounts, no cloud, no setup. You're ready to transfer files."
+      ]
+    },
+    {
+      id: 2,
+      icon: "📤",
+      title: "Push Files: Direct Send to a Peer",
+      date: "Apr 2026",
+      tag: "Core Feature",
+      tagColor: "blue",
+      content: [
+        "Select a peer from the PEERS panel on the left.",
+        "Use the PUSH & TRANSFERS panel to drag-and-drop or click to select files.",
+        "Files are sent directly over a WebRTC data channel — end-to-end encrypted.",
+        "Monitor real-time progress, speed, and status in the transfer list."
+      ]
+    },
+    {
+      id: 3,
+      icon: "📁",
+      title: "Share Files: Make Files Available on the Network",
+      date: "Apr 2026",
+      tag: "Core Feature",
+      tagColor: "blue",
+      content: [
+        "Use the MY SHARED FILES panel to add files you want to make visible to all peers.",
+        "Other users will see your shared files in their BROWSE NETWORK panel.",
+        "They can click \"Get\" to pull any file directly from your device.",
+        "Remove files from sharing at any time — you're always in full control."
+      ]
+    },
+    {
+      id: 4,
+      icon: "🔒",
+      title: "Privacy & Security: How Your Data Stays Safe",
+      date: "Apr 2026",
+      tag: "Security",
+      tagColor: "amber",
+      content: [
+        "LanShare uses WebRTC with DTLS encryption — your files are end-to-end encrypted during transfer.",
+        "No file data ever leaves your local network or touches a cloud server.",
+        "The signaling server only exchanges connection metadata (ICE candidates) — never file content.",
+        "LanShare is fully open source — audit the code yourself on GitHub."
+      ]
+    },
+    {
+      id: 5,
+      icon: "⚡",
+      title: "Performance Tips: Maximize Transfer Speed",
+      date: "Apr 2026",
+      tag: "Advanced",
+      tagColor: "purple",
+      content: [
+        "Use a 5GHz Wi-Fi band for faster speeds — it offers higher throughput than 2.4GHz.",
+        "Close other bandwidth-heavy apps (streaming, downloads) during large transfers.",
+        "LanShare uses parallel WebRTC streams for large files, automatically splitting for optimal throughput.",
+        "For the best experience, use Chrome or Edge — they have the most optimized WebRTC implementations."
+      ]
+    },
+    {
+      id: 6,
+      icon: "🤝",
+      title: "Collaborate & Contribute",
+      date: "Apr 2026",
+      tag: "Community",
+      tagColor: "green",
+      content: [
+        "LanShare is open source! Star us on GitHub and contribute improvements.",
+        "Report bugs or request features using the Feedback button in the navbar.",
+        "Join the community on Discord for real-time support and feature discussions.",
+        "Visit SyberVerse for more projects and tools from the ecosystem."
+      ]
+    }
+  ];
+
+  return (
+    <div className="guide-page">
+      <div className="guide-hero">
+        <div className="guide-hero-bg" />
+        <div className="guide-hero-content">
+          <span className="guide-hero-badge">📖 Documentation</span>
+          <h1>LanShare Guide</h1>
+          <p>Everything you need to know to use, understand, and get the most out of LanShare — peer-to-peer file transfers over your local network.</p>
+          <button className="btn-connect guide-back-btn" onClick={onBack}>⚡ Open Transfer App</button>
+        </div>
+      </div>
+      <div className="guide-grid">
+        {guides.map((guide) => (
+          <article key={guide.id} className="guide-card">
+            <div className="guide-card-header">
+              <span className="guide-card-icon">{guide.icon}</span>
+              <div>
+                <h3 className="guide-card-title">{guide.title}</h3>
+                <div className="guide-card-meta">
+                  <span className={`guide-tag guide-tag-${guide.tagColor}`}>{guide.tag}</span>
+                  <span className="guide-date">{guide.date}</span>
+                </div>
+              </div>
+            </div>
+            <ol className="guide-steps">
+              {guide.content.map((step, i) => (
+                <li key={i} className="guide-step">
+                  <span className="guide-step-num">{i + 1}</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 // ─── Peer Card ────────────────────────────────────────────────────────────────
@@ -388,6 +781,8 @@ export default function App() {
   const [config, setConfig] = useState(null);
   const [peers, setPeers] = useState([]);
   const [selectedPeer, setSelectedPeer] = useState(null);
+  const [activePage, setActivePage] = useState("app");
+  const [showFeedback, setShowFeedback] = useState(false);
 
   // My shared files: { id, name, size, mimeType, file }
   const [myShares, setMySharesState] = useState([]);
@@ -462,12 +857,28 @@ export default function App() {
     return (<><GlobalStyles /><SetupModal onConnect={(name) => setConfig({ name })} /></>);
   }
 
+  if (activePage === "guide") {
+    return (
+      <>
+        <GlobalStyles />
+        <div className="app">
+          <Navbar activePage={activePage} onNavigate={setActivePage} onOpenFeedback={() => setShowFeedback(true)} />
+          <GuidePage onBack={() => setActivePage("app")} />
+          {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
+        </div>
+      </>
+    );
+  }
+
   const statusColor = { connected: "#00e5a0", connecting: "#f5a623", disconnected: "#ff4c4c", error: "#ff4c4c" }[status] ?? "#888";
 
   return (
     <>
       <GlobalStyles />
       <div className="app">
+        {/* ── Navbar ── */}
+        <Navbar activePage={activePage} onNavigate={setActivePage} onOpenFeedback={() => setShowFeedback(true)} />
+        {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
         {/* ── Header ── */}
         <header className="header">
           <div className="header-left">
@@ -594,6 +1005,82 @@ function GlobalStyles() {
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
       .app { position: relative; z-index: 1; display: flex; flex-direction: column; height: var(--app-height); overflow: hidden; }
+
+      /* ─── Navbar ─── */
+      .navbar { background: rgba(14,19,24,0.85); backdrop-filter: blur(16px) saturate(180%); -webkit-backdrop-filter: blur(16px) saturate(180%); border-bottom: 1px solid var(--border); flex-shrink: 0; position: relative; z-index: 50; }
+      .nav-inner { display: flex; align-items: center; justify-content: space-between; padding: 0 20px; height: 48px; max-width: 100%; }
+      .nav-brand { display: flex; align-items: center; gap: 2px; cursor: pointer; user-select: none; flex-shrink: 0; transition: opacity 0.15s; }
+      .nav-brand:hover { opacity: 0.85; }
+      .nav-logo-bracket { font-family: var(--font-mono); font-size: 20px; color: var(--text-dim); font-weight: 300; }
+      .nav-logo-text { font-family: var(--font-mono); font-size: 17px; font-weight: 700; color: var(--green); letter-spacing: -0.5px; }
+      .nav-version { font-family: var(--font-mono); font-size: 9px; color: var(--text-dim); background: var(--bg3); border: 1px solid var(--border); padding: 1px 5px; border-radius: 3px; margin-left: 6px; }
+      .nav-links { display: flex; align-items: center; gap: 2px; }
+      .nav-link { display: flex; align-items: center; gap: 6px; padding: 6px 14px; font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--text-dim); background: transparent; border: none; border-radius: var(--radius); cursor: pointer; transition: all 0.2s ease; white-space: nowrap; }
+      .nav-link:hover { color: var(--text-bright); background: rgba(255,255,255,0.04); }
+      .nav-link.active { color: var(--green); background: rgba(0,229,160,0.08); }
+      .nav-link-emoji { font-size: 13px; }
+      .nav-socials { display: flex; align-items: center; gap: 4px; }
+      .nav-social-link { display: flex; align-items: center; justify-content: center; gap: 5px; width: 32px; height: 32px; color: var(--text-dim); border-radius: var(--radius); transition: all 0.2s ease; text-decoration: none; flex-shrink: 0; }
+      .nav-social-link:hover { color: var(--text-bright); background: rgba(255,255,255,0.06); transform: translateY(-1px); }
+      .nav-social-sv { width: auto; padding: 0 10px; gap: 5px; font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border); }
+      .nav-social-sv:hover { border-color: var(--green); color: var(--green); }
+      .sv-label { display: inline; }
+      .nav-hamburger { display: none; background: transparent; border: 1px solid var(--border); color: var(--text-dim); width: 36px; height: 36px; border-radius: var(--radius); cursor: pointer; align-items: center; justify-content: center; transition: all 0.2s; }
+      .nav-hamburger:hover { border-color: var(--green); color: var(--green); }
+      .nav-mobile-menu { display: none; flex-direction: column; padding: 8px 16px 16px; background: rgba(14,19,24,0.95); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); animation: navSlideDown 0.2s ease; }
+      @keyframes navSlideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+      .nav-mobile-link { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-family: var(--font-mono); font-size: 13px; color: var(--text-dim); background: transparent; border: none; border-radius: var(--radius); cursor: pointer; transition: all 0.15s; text-align: left; width: 100%; }
+      .nav-mobile-link:hover, .nav-mobile-link.active { color: var(--green); background: rgba(0,229,160,0.06); }
+      .nav-mobile-divider { height: 1px; background: var(--border); margin: 8px 0; }
+      .nav-mobile-socials { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+
+      /* ─── Feedback Modal ─── */
+      .feedback-modal { background: var(--bg2); border: 1px solid var(--border-bright); border-radius: 12px; padding: 32px; width: 560px; max-width: 95vw; max-height: 90vh; overflow-y: auto; box-shadow: 0 0 60px rgba(0,229,160,0.06), 0 24px 48px rgba(0,0,0,0.5); animation: modalFadeIn 0.25s ease; }
+      @keyframes modalFadeIn { from { opacity: 0; transform: scale(0.96) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+      .feedback-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+      .feedback-header h2 { font-family: var(--font-mono); font-size: 18px; font-weight: 600; color: var(--green); display: flex; align-items: center; gap: 8px; }
+      .feedback-close { background: transparent; border: 1px solid var(--border); color: var(--text-dim); width: 32px; height: 32px; border-radius: var(--radius); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+      .feedback-close:hover { border-color: var(--red); color: var(--red); }
+      .feedback-sub { font-size: 13px; color: var(--text-dim); margin-bottom: 20px; }
+      .feedback-form { display: flex; flex-direction: column; gap: 16px; }
+      .feedback-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .feedback-type-group { display: flex; gap: 6px; flex-wrap: wrap; }
+      .feedback-type-btn { font-family: var(--font-mono); font-size: 11px; padding: 6px 12px; background: var(--bg3); border: 1px solid var(--border); color: var(--text-dim); border-radius: 99px; cursor: pointer; transition: all 0.15s; text-transform: capitalize; }
+      .feedback-type-btn:hover { border-color: var(--border-bright); color: var(--text); }
+      .feedback-type-btn.active { border-color: var(--green); color: var(--green); background: rgba(0,229,160,0.08); }
+      .field textarea { background: var(--bg3); border: 1px solid var(--border-bright); color: var(--text-bright); padding: 10px 12px; border-radius: var(--radius); font-family: var(--font-mono); font-size: 13px; outline: none; transition: border-color 0.15s; resize: vertical; min-height: 80px; }
+      .field textarea:focus { border-color: var(--green); }
+      .field textarea::placeholder { color: var(--text-dim); }
+      .feedback-submit { display: flex; align-items: center; justify-content: center; gap: 8px; }
+      .feedback-success { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 32px 16px; text-align: center; }
+      .feedback-success h3 { font-family: var(--font-mono); font-size: 18px; color: var(--green); }
+      .feedback-success p { font-size: 13px; color: var(--text-dim); max-width: 300px; }
+
+      /* ─── Guide / Blog Page ─── */
+      .guide-page { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+      .guide-hero { position: relative; padding: 60px 32px 48px; text-align: center; overflow: hidden; }
+      .guide-hero-bg { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 30%, rgba(0,229,160,0.08) 0%, transparent 70%); pointer-events: none; }
+      .guide-hero-content { position: relative; z-index: 1; max-width: 640px; margin: 0 auto; }
+      .guide-hero-badge { display: inline-block; font-family: var(--font-mono); font-size: 11px; color: var(--green); background: rgba(0,229,160,0.1); border: 1px solid rgba(0,229,160,0.25); padding: 4px 14px; border-radius: 99px; margin-bottom: 16px; }
+      .guide-hero h1 { font-family: var(--font-sans); font-size: 32px; font-weight: 700; color: var(--text-bright); margin-bottom: 12px; letter-spacing: -0.5px; }
+      .guide-hero p { font-size: 14px; color: var(--text-dim); max-width: 480px; margin: 0 auto 24px; line-height: 1.7; }
+      .guide-back-btn { font-size: 12px; padding: 10px 20px; }
+      .guide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; padding: 0 24px 40px; max-width: 1200px; margin: 0 auto; }
+      .guide-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 24px; transition: all 0.25s ease; }
+      .guide-card:hover { border-color: var(--border-bright); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
+      .guide-card-header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+      .guide-card-icon { font-size: 28px; flex-shrink: 0; background: var(--bg3); border-radius: 10px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+      .guide-card-title { font-family: var(--font-sans); font-size: 15px; font-weight: 600; color: var(--text-bright); margin-bottom: 6px; line-height: 1.3; }
+      .guide-card-meta { display: flex; align-items: center; gap: 8px; }
+      .guide-tag { font-family: var(--font-mono); font-size: 9px; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.5px; }
+      .guide-tag-green { background: rgba(0,229,160,0.1); color: var(--green); border: 1px solid rgba(0,229,160,0.25); }
+      .guide-tag-blue { background: rgba(30,144,255,0.1); color: var(--blue); border: 1px solid rgba(30,144,255,0.25); }
+      .guide-tag-amber { background: rgba(245,166,35,0.1); color: var(--amber); border: 1px solid rgba(245,166,35,0.25); }
+      .guide-tag-purple { background: rgba(167,139,250,0.1); color: var(--purple); border: 1px solid rgba(167,139,250,0.25); }
+      .guide-date { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
+      .guide-steps { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+      .guide-step { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--text); line-height: 1.6; }
+      .guide-step-num { font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--green); background: rgba(0,229,160,0.1); border: 1px solid rgba(0,229,160,0.2); width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
 
       /* Header */
       .header { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; background: var(--bg2); border-bottom: 1px solid var(--border); flex-shrink: 0; gap: 16px; min-height: 0; }
@@ -763,10 +1250,19 @@ function GlobalStyles() {
         .panel { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
         .panel:nth-child(2n) { border-right: none; }
         .panel:nth-last-child(-n+2) { border-bottom: none; }
+        .sv-label { display: none; }
+        .nav-social-sv { width: 32px; padding: 0; }
       }
 
       /* ─── Mobile: single-column scrollable layout ─── */
       @media (max-width: 600px) {
+        /* Navbar mobile */
+        .nav-links { display: none; }
+        .nav-socials { display: none; }
+        .nav-hamburger { display: flex; }
+        .nav-mobile-menu { display: flex; }
+        .nav-inner { padding: 0 12px; height: 44px; }
+
         /* Header compact */
         .header { padding: 8px 12px; gap: 8px; }
         .header-title { font-size: 14px; }
@@ -834,6 +1330,14 @@ function GlobalStyles() {
         /* Modal mobile adjustments */
         .modal { padding: 28px 20px; border-radius: 10px; }
         .modal-logo { font-size: 24px; }
+        .feedback-modal { padding: 20px; }
+        .feedback-row { grid-template-columns: 1fr; }
+
+        /* Guide mobile */
+        .guide-hero { padding: 40px 16px 32px; }
+        .guide-hero h1 { font-size: 24px; }
+        .guide-grid { grid-template-columns: 1fr; padding: 0 12px 32px; }
+        .guide-card { padding: 18px; }
 
         /* Send area adjustments */
         .send-hint { font-size: 12px; padding: 8px 0; }
