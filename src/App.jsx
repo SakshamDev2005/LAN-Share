@@ -425,7 +425,7 @@ function GuidePage({ onBack }) {
           <p>Everything you need to know about peer-to-peer file transfers, end-to-end encryption, offline access, and enterprise reliability features.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 4 }}>
             <button className="btn-connect guide-back-btn" onClick={onBack}>⚡ Open Transfer App</button>
-            <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
+            <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer"
               style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>★ Star on GitHub</a>
           </div>
         </div>
@@ -465,8 +465,8 @@ function GuidePage({ onBack }) {
 
       <div style={{ textAlign: "center", padding: "32px 24px 48px", color: "var(--text-dim)", fontSize: 13 }}>
         <p>LanShare v3 — Open Source · MIT License ·{" "}
-          <a href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
-            style={{ color: "var(--green)", textDecoration: "none" }}>github.com/SakshamDev2005/Lanshare</a>
+          <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer"
+            style={{ color: "var(--green)", textDecoration: "none" }}>github.com/SakshamDev2005/LAN-Share</a>
         </p>
       </div>
     </div>
