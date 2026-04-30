@@ -151,7 +151,7 @@ function Navbar({ activePage, onNavigate, onOpenFeedback }) {
           <span className="nav-logo-bracket">[</span>
           <span className="nav-logo-text">LanShare</span>
           <span className="nav-logo-bracket">]</span>
-          <span className="nav-version">v3</span>
+
         </div>
 
         {/* Desktop nav links */}
@@ -464,7 +464,7 @@ function GuidePage({ onBack }) {
       </div>
 
       <div style={{ textAlign: "center", padding: "32px 24px 48px", color: "var(--text-dim)", fontSize: 13 }}>
-        <p>LanShare v3 — Open Source · MIT License ·{" "}
+        <p>LanShare — Open Source · MIT License ·{" "}
           <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer"
             style={{ color: "var(--green)", textDecoration: "none" }}>github.com/SakshamDev2005/LAN-Share</a>
         </p>
