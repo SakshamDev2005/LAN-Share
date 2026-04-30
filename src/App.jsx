@@ -710,7 +710,7 @@ function TransfersPanel({ transfers }) {
 
 function TransferRow({ t, onCancel }) {
   const isIn = t.direction === "incoming";
-  const active = t.status === "transferring" || t.status === "connecting";
+  const active = t.status === "transferring" || t.status === "connecting" || t.status === "encrypting" || t.status === "decrypting";
   return (
     <div className={`transfer-row ${t.status}`}>
       <div className="ti">{fileIcon(t.fileName)}</div>
@@ -732,6 +732,9 @@ function TransferRow({ t, onCancel }) {
               ? "unavailable"
               : t.status}
           </span>
+          {t.encrypted && (
+            <span className="transfer-lock" title="End-to-end encrypted (AES-256-GCM)">🔒</span>
+          )}
           {active && t.speed > 0 && (
             <span className="transfer-speed">{formatSpeed(t.speed)}</span>
           )}
@@ -801,7 +804,7 @@ function SetupModal({ onConnect }) {
 
 // ─── My Device Badge ──────────────────────────────────────────────────────────
 
-function MyDeviceBadge({ deviceInfo, myIP, name }) {
+function MyDeviceBadge({ deviceInfo, myIP, name, myFingerprint }) {
   const ip = myIP || deviceInfo?.localIPs?.[0];
   return (
     <div className="my-badge">
@@ -811,6 +814,11 @@ function MyDeviceBadge({ deviceInfo, myIP, name }) {
         {ip && <span className="my-ip"> · {ip}</span>}
         {deviceInfo?.browser && <span className="my-br"> · {deviceInfo.browser.short}</span>}
       </span>
+      {myFingerprint && (
+        <span className="fingerprint-badge" title={`Key fingerprint: ${myFingerprint}`}>
+          🔒 {myFingerprint.slice(0, 19)}
+        </span>
+      )}
     </div>
   );
 }
@@ -1008,7 +1016,7 @@ export default function App() {
           </div>
           <h1 className="sr-only">LanShare — Peer-to-Peer File Transfer Over Your Local Network</h1>
           <div className="header-center">
-            <MyDeviceBadge deviceInfo={deviceInfo} myIP={myIP} name={config.name} />
+            <MyDeviceBadge deviceInfo={deviceInfo} myIP={myIP} name={config.name} myFingerprint={myFingerprint} />
           </div>
           <div className="header-right">
             <span className="status-dot" style={{ background: statusColor }} />
@@ -1097,6 +1105,7 @@ export default function App() {
         <footer className="footer" role="contentinfo">
           <span>P2P via WebRTC — files never touch the server</span>
           <span className="footer-sep">·</span>
+          {myFingerprint && <><span className="footer-sep">·</span><span className="footer-fp" title={myFingerprint}>🔒 E2E</span></>}
           {myIP && <><span className="footer-sep">·</span><span>IP: <code>{myIP}</code></span></>}
           {myShares.length > 0 && <><span className="footer-sep">·</span><span className="footer-sharing">Sharing {myShares.length} file{myShares.length !== 1 ? "s" : ""}</span></>}
         </footer>
@@ -1337,9 +1346,14 @@ function GlobalStyles() {
       .transfer-status { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.5px; padding: 1px 5px; border-radius: 3px; }
       .transfer-status.transferring { background: rgba(30,144,255,0.15); color: var(--blue); }
       .transfer-status.connecting { background: rgba(245,166,35,0.15); color: var(--amber); }
+      .transfer-status.encrypting { background: rgba(168,85,247,0.15); color: #a855f7; }
+      .transfer-status.decrypting { background: rgba(168,85,247,0.15); color: #a855f7; }
       .transfer-status.done { background: rgba(0,229,160,0.15); color: var(--green); }
       .transfer-status.error { background: rgba(255,76,76,0.15); color: var(--red); }
       .transfer-status.cancelled { background: rgba(90,122,150,0.15); color: var(--text-dim); }
+      .transfer-lock { font-size: 10px; opacity: 0.7; }
+      .fingerprint-badge { font-family: var(--font-mono); font-size: 9px; color: #a855f7; background: rgba(168,85,247,0.1); padding: 2px 6px; border-radius: 4px; cursor: help; white-space: nowrap; margin-left: 6px; }
+      .footer-fp { color: #a855f7; cursor: help; font-family: var(--font-mono); }
       .btn-cancel { margin-left: auto; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255,76,76,0.3); background: transparent; color: var(--red); cursor: pointer; font-size: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s; opacity: 0.7; }
       .btn-cancel:hover { opacity: 1; background: rgba(255,76,76,0.1); }
       .download-link { font-family: var(--font-mono); font-size: 10px; color: var(--green); text-decoration: none; margin-left: auto; }
