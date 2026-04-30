@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { collectDeviceInfo } from "../utils/deviceInfo.js";
+import { generateKeyPair, keyFingerprint } from "../utils/crypto.js";
 
 const PING_INTERVAL_MS = 25_000; // keep-alive ping every 25s
 
@@ -10,6 +11,10 @@ export function useSignaling(serverUrl, preferredName, onMessage) {
   const [myId, setMyId] = useState(null);
   const [myIP, setMyIP] = useState(null);
   const [deviceInfo, setDeviceInfo] = useState(null);
+
+  // ── Crypto state ──────────────────────────────────────────────────────────────
+  const [myKeyPair, setMyKeyPair]         = useState(null); // { privateKey, publicKey, publicKeyB64 }
+  const [myFingerprint, setMyFingerprint] = useState(null); // "A3F2 · 19BC · …"
 
   // Keep latest callbacks in refs so connect() closure never goes stale
   const onMessageRef = useRef(onMessage);
@@ -66,6 +71,13 @@ export function useSignaling(serverUrl, preferredName, onMessage) {
         setMyId(msg.peerId);
         setMyIP(msg.serverSeenIP ?? null);
 
+        // Generate ECDH key pair for this session (ephemeral — fresh per connect)
+        const keyPair = await generateKeyPair();
+        setMyKeyPair(keyPair);
+
+        const fp = await keyFingerprint(keyPair.publicKeyB64);
+        setMyFingerprint(fp);
+
         // collectDeviceInfo is async (~2s). We deliberately do NOT call any
         // React state setters that would trigger a re-render until after we've
         // sent the register message, to avoid tearing down the WS mid-handshake.
@@ -77,15 +89,16 @@ export function useSignaling(serverUrl, preferredName, onMessage) {
 
         // Only update deviceInfo state after registration is sent
         ws.send(JSON.stringify({
-          type:       "register",
-          name:       finalName,
-          userAgent:  info.userAgent,
-          os:         info.os,
-          browser:    info.browser,
-          deviceType: info.deviceType,
-          localIPs:   info.localIPs,
-          screen:     info.screen,
-          hardware:   info.hardware,
+          type:         "register",
+          name:         finalName,
+          userAgent:    info.userAgent,
+          os:           info.os,
+          browser:      info.browser,
+          deviceType:   info.deviceType,
+          localIPs:     info.localIPs,
+          screen:       info.screen,
+          hardware:     info.hardware,
+          publicKeyB64: keyPair.publicKeyB64, // ← broadcast to all peers (safe — public key)
         }));
 
         setDeviceInfo(info); // safe to set state now — registration already sent
@@ -116,5 +129,5 @@ export function useSignaling(serverUrl, preferredName, onMessage) {
     }
   }, []);
 
-  return { status, myId, myIP, deviceInfo, send, reconnect: connect };
+  return { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect: connect, wsRef };
 }

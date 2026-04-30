@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { useSignaling } from "./hooks/useSignaling.js";
 import { useWebRTC } from "./hooks/useWebRTC.js";
 import { collectDeviceInfo } from "./utils/deviceInfo.js";
+import { listReceivedFiles, getReceivedFileURL, deleteReceivedFile, clearReceivedFiles } from "./utils/idb.js";
 
 // ─── SVG Icon Components ─────────────────────────────────────────────────────
 
@@ -278,7 +279,7 @@ function FeedbackModal({ onClose }) {
           <button className="feedback-close" onClick={onClose} aria-label="Close"><CloseIcon /></button>
         </div>
         <p className="feedback-sub">Help us improve LanShare! Report bugs, suggest features, or share your thoughts.</p>
-        <form onSubmit={handleSubmit} className="feedback-form">
+        <form onSubmit={handleSubmit} className="feedback-form" netlify>
           <div className="feedback-row">
             <div className="field">
               <label>Name</label>
@@ -322,107 +323,123 @@ function FeedbackModal({ onClose }) {
 
 // ─── Blog / Guide Page ────────────────────────────────────────────────────────
 
-function GuidePage({ onBack }) {
-  const guides = [
-    {
-      id: 1,
-      icon: "🚀",
-      title: "Getting Started with LanShare",
-      date: "Apr 2026",
-      tag: "Beginner",
-      tagColor: "green",
-      content: [
-        "Open LanShare in a modern browser on two devices connected to the same Wi-Fi network.",
-        "Enter a display name (or let LanShare auto-detect your device) and click \"Connect\".",
-        "Your device will automatically discover other LanShare users on the same LAN.",
-        "That's it — no accounts, no cloud, no setup. You're ready to transfer files."
-      ]
-    },
-    {
-      id: 2,
-      icon: "📤",
-      title: "Push Files: Direct Send to a Peer",
-      date: "Apr 2026",
-      tag: "Core Feature",
-      tagColor: "blue",
-      content: [
-        "Select a peer from the PEERS panel on the left.",
-        "Use the PUSH & TRANSFERS panel to drag-and-drop or click to select files.",
-        "Files are sent directly over a WebRTC data channel — end-to-end encrypted.",
-        "Monitor real-time progress, speed, and status in the transfer list."
-      ]
-    },
-    {
-      id: 3,
-      icon: "📁",
-      title: "Share Files: Make Files Available on the Network",
-      date: "Apr 2026",
-      tag: "Core Feature",
-      tagColor: "blue",
-      content: [
-        "Use the MY SHARED FILES panel to add files you want to make visible to all peers.",
-        "Other users will see your shared files in their BROWSE NETWORK panel.",
-        "They can click \"Get\" to pull any file directly from your device.",
-        "Remove files from sharing at any time — you're always in full control."
-      ]
-    },
-    {
-      id: 4,
-      icon: "🔒",
-      title: "Privacy & Security: How Your Data Stays Safe",
-      date: "Apr 2026",
-      tag: "Security",
-      tagColor: "amber",
-      content: [
-        "LanShare uses WebRTC with DTLS encryption — your files are end-to-end encrypted during transfer.",
-        "No file data ever leaves your local network or touches a cloud server.",
-        "The signaling server only exchanges connection metadata (ICE candidates) — never file content.",
-        "LanShare is fully open source — audit the code yourself on GitHub."
-      ]
-    },
-    {
-      id: 5,
-      icon: "⚡",
-      title: "Performance Tips: Maximize Transfer Speed",
-      date: "Apr 2026",
-      tag: "Advanced",
-      tagColor: "purple",
-      content: [
-        "Use a 5GHz Wi-Fi band for faster speeds — it offers higher throughput than 2.4GHz.",
-        "Close other bandwidth-heavy apps (streaming, downloads) during large transfers.",
-        "LanShare uses parallel WebRTC streams for large files, automatically splitting for optimal throughput.",
-        "For the best experience, use Chrome or Edge — they have the most optimized WebRTC implementations."
-      ]
-    },
-    {
-      id: 6,
-      icon: "🤝",
-      title: "Collaborate & Contribute",
-      date: "Apr 2026",
-      tag: "Community",
-      tagColor: "green",
-      content: [
-        "LanShare is open source! Star us on GitHub and contribute improvements.",
-        "Report bugs or request features using the Feedback button in the navbar.",
-        "Join the community on Discord for real-time support and feature discussions.",
-        "Visit SyberVerse for more projects and tools from the ecosystem."
-      ]
-    }
-  ];
+const GUIDE_ARTICLES = [
+  {
+    id: 1, icon: "🚀",
+    title: "Getting Started in 60 Seconds",
+    date: "Apr 2026", tag: "Beginner", tagColor: "green",
+    content: [
+      "Open LanShare in Chrome, Edge, or Firefox on two devices on the same Wi-Fi network.",
+      "Enter a display name (or let LanShare auto-detect it) and click \"Connect\".",
+      "Your device appears in the PEERS list on other devices instantly — no pairing codes, no accounts.",
+      "That's it. No cloud, no install, no sign-up. Start transferring immediately.",
+    ]
+  },
+  {
+    id: 2, icon: "📤",
+    title: "Push Files: Direct Send",
+    date: "Apr 2026", tag: "Core Feature", tagColor: "blue",
+    content: [
+      "Select a peer from the PEERS panel — their device card highlights in green.",
+      "Drag & drop files into the PUSH panel, or click to browse. Multiple files supported.",
+      "Files are compressed, AES-256-GCM encrypted, then split across parallel streams for max speed.",
+      "Watch real-time MB/s speed and progress bars — cancel any transfer mid-flight if needed.",
+    ]
+  },
+  {
+    id: 3, icon: "📁",
+    title: "Share Files: Network Library",
+    date: "Apr 2026", tag: "Core Feature", tagColor: "blue",
+    content: [
+      "Add files to MY SHARED FILES to make them visible as a browseable library to all peers.",
+      "Other users see your files in BROWSE NETWORK and can pull any file with one click.",
+      "Shared files are announced over the signaling channel — file content never touches the server.",
+      "Remove files from sharing any time; they disappear from all peer views immediately.",
+    ]
+  },
+  {
+    id: 4, icon: "🔒",
+    title: "End-to-End Encryption: ECDH + AES-256-GCM",
+    date: "Apr 2026", tag: "Security", tagColor: "amber",
+    content: [
+      "LanShare generates a fresh ECDH P-256 key pair per session — your private key never leaves the browser.",
+      "When a peer connects, their public key is exchanged via the signaling server; HKDF-SHA-256 derives a shared AES-256-GCM key.",
+      "Every file is encrypted before transmission; the GCM auth tag detects any tampering or corruption.",
+      "Compare the 🔒 key fingerprint shown in the header with your peer out-of-band to prevent MITM attacks.",
+    ]
+  },
+  {
+    id: 5, icon: "📡",
+    title: "WebSocket Relay Fallback",
+    date: "Apr 2026", tag: "Reliability", tagColor: "amber",
+    content: [
+      "In rare cases — strict corporate NAT, isolated VLANs — WebRTC peer connections can fail to establish.",
+      "LanShare automatically detects this and retries via a secure WebSocket relay through the signaling server.",
+      "Relayed transfers are shown with an amber \"Relay\" badge in the transfer list so you always know the path.",
+      "The relay still respects per-peer rate limits and payload caps to prevent abuse.",
+    ]
+  },
+  {
+    id: 6, icon: "💾",
+    title: "Offline Access: IndexedDB Persistence",
+    date: "Apr 2026", tag: "Offline", tagColor: "purple",
+    content: [
+      "Every file you receive is automatically saved to your browser's IndexedDB — no manual action needed.",
+      "Even after closing the tab or reloading, your received files appear in the SAVED FILES panel.",
+      "Re-download any saved file with one click, or delete individual files to free space.",
+      "LanShare installs as a PWA — add it to your home screen for instant offline access.",
+    ]
+  },
+  {
+    id: 7, icon: "⚡",
+    title: "Performance: Parallel Streams",
+    date: "Apr 2026", tag: "Advanced", tagColor: "purple",
+    content: [
+      "Small files (< 6 MB) use a single optimized stream. Large files are split across up to 8 parallel WebRTC data channels.",
+      "Each channel carries a different byte range — like aria2c multi-connection downloading, but for sending.",
+      "Files are gzip-compressed before transfer if the codec ratio exceeds 5% savings.",
+      "Use 5 GHz Wi-Fi for best results; close bandwidth-heavy background apps during large transfers.",
+    ]
+  },
+  {
+    id: 8, icon: "🌐",
+    title: "Internet Transfers: TURN Server",
+    date: "Apr 2026", tag: "Advanced", tagColor: "blue",
+    content: [
+      "By default LanShare is optimised for LAN — but it also works across the internet with a TURN server.",
+      "Set VITE_TURN_USER and VITE_TURN_CRED environment variables to point to your own TURN credentials.",
+      "The Open Relay free tier is used as a dev fallback — not recommended for production traffic.",
+      "Self-host the signaling server (Node.js + ws) on any cloud platform; a Procfile and railway.json are included.",
+    ]
+  },
+];
 
+function GuidePage({ onBack }) {
   return (
     <div className="guide-page">
       <div className="guide-hero">
         <div className="guide-hero-bg" />
         <div className="guide-hero-content">
-          <span className="guide-hero-badge">📖 Documentation</span>
+          <span className="guide-hero-badge">📖 Documentation &amp; Feature Guide</span>
           <h1>LanShare Guide</h1>
-          <p>Everything you need to know to use, understand, and get the most out of LanShare — peer-to-peer file transfers over your local network.</p>
-          <button className="btn-connect guide-back-btn" onClick={onBack}>⚡ Open Transfer App</button>
+          <p>Everything you need to know about peer-to-peer file transfers, end-to-end encryption, offline access, and enterprise reliability features.</p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 4 }}>
+            <button className="btn-connect guide-back-btn" onClick={onBack}>⚡ Open Transfer App</button>
+            <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
+              style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>★ Star on GitHub</a>
+          </div>
         </div>
       </div>
+
+      {/* Feature tags legend */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "0 24px 16px", maxWidth: 1200, margin: "0 auto" }}>
+        {[["green","Beginner"],["blue","Core / Advanced"],["amber","Security / Reliability"],["purple","Offline / Performance"]].map(([c,l]) => (
+          <span key={c} className={`guide-tag guide-tag-${c}`}>{l}</span>
+        ))}
+      </div>
+
       <div className="guide-grid">
-        {guides.map((guide) => (
+        {GUIDE_ARTICLES.map((guide) => (
           <article key={guide.id} className="guide-card">
             <div className="guide-card-header">
               <span className="guide-card-icon">{guide.icon}</span>
@@ -444,6 +461,13 @@ function GuidePage({ onBack }) {
             </ol>
           </article>
         ))}
+      </div>
+
+      <div style={{ textAlign: "center", padding: "32px 24px 48px", color: "var(--text-dim)", fontSize: 13 }}>
+        <p>LanShare v3 — Open Source · MIT License ·{" "}
+          <a href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
+            style={{ color: "var(--green)", textDecoration: "none" }}>github.com/SakshamDev2005/Lanshare</a>
+        </p>
       </div>
     </div>
   );
@@ -791,6 +815,55 @@ function MyDeviceBadge({ deviceInfo, myIP, name }) {
   );
 }
 
+// ─── Offline Files Panel (IndexedDB) ──────────────────────────────────────────
+
+function OfflineFilesPanel({ files, onDelete, onClear }) {
+  const handleDownload = useCallback(async (id, fileName) => {
+    const url = await getReceivedFileURL(id);
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url; a.download = fileName; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }, []);
+
+  return (
+    <section className="panel offline-panel">
+      <div className="panel-header">
+        <span className="panel-title">💾 SAVED FILES</span>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span className="peer-count">{files.length}</span>
+          {files.length > 0 && (
+            <button className="btn-sm btn-danger" onClick={onClear}>Clear all</button>
+          )}
+        </div>
+      </div>
+
+      {files.length === 0 ? (
+        <div className="empty-transfers">
+          <p>No saved files</p>
+          <p className="hint">Received files are auto-saved here for offline access.</p>
+        </div>
+      ) : (
+        <div className="offline-list">
+          {files.map((f) => (
+            <div key={f.id} className="offline-row">
+              <span className="share-file-icon">{fileIcon(f.fileName)}</span>
+              <div className="share-file-info">
+                <span className="share-file-name">{f.fileName}</span>
+                <span className="share-file-size">{new Date(f.ts).toLocaleDateString()}</span>
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button className="btn-get" onClick={() => handleDownload(f.id, f.fileName)}>↓ Save</button>
+                <button className="btn-remove" title="Delete" onClick={() => onDelete(f.id)}>✕</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ─── Root App ─────────────────────────────────────────────────────────────────
 
 export default function App() {
@@ -803,19 +876,26 @@ export default function App() {
   // My shared files: { id, name, size, mimeType, file }
   const [myShares, setMySharesState] = useState([]);
 
+  // Offline received files loaded from IndexedDB
+  const [offlineFiles, setOfflineFiles] = useState([]);
+
   const signalingRef = useRef(null);
   const webrtcHandlerRef = useRef(null);
+  const onPeersUpdatedRef = useRef(null); // stable ref to onPeersUpdated
   const myIdRef = useRef(null);
 
   const handleSignalingMsg = useCallback((msg) => {
     if (msg.type === "peer-list") {
-      setPeers(msg.peers.filter((p) => p.id !== myIdRef.current));
+      const filtered = msg.peers.filter((p) => p.id !== myIdRef.current);
+      setPeers(filtered);
+      // Pre-derive E2E shared keys for any new peers that have a public key
+      onPeersUpdatedRef.current?.(filtered);
       return;
     }
     webrtcHandlerRef.current?.(msg);
   }, []);
 
-  const { status, myId, myIP, deviceInfo, send, reconnect } = useSignaling(
+  const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef } = useSignaling(
     SIGNALING_URL,
     config?.name ?? "Unknown",
     handleSignalingMsg
@@ -824,10 +904,24 @@ export default function App() {
   useEffect(() => { myIdRef.current = myId; }, [myId]);
   useEffect(() => { signalingRef.current = (obj) => send(obj); }, [send]);
 
-  const { handleSignalingMessage, sendFile, requestFile, cancelTransfer, clearFinished, setSharedFiles, transfers } =
-    useWebRTC(myId, signalingRef);
+  const { handleSignalingMessage, sendFile, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
+    useWebRTC(myId, signalingRef, wsRef, myKeyPair);
 
   useEffect(() => { webrtcHandlerRef.current = handleSignalingMessage; }, [handleSignalingMessage]);
+  useEffect(() => { onPeersUpdatedRef.current = onPeersUpdated; }, [onPeersUpdated]);
+
+  // Load offline received files from IndexedDB on mount
+  useEffect(() => {
+    listReceivedFiles().then(setOfflineFiles).catch(() => {});
+  }, []);
+
+  // Refresh offline list when a new transfer completes
+  useEffect(() => {
+    const hasDone = transfers.some((t) => t.status === "done" && t.direction === "incoming");
+    if (hasDone) {
+      listReceivedFiles().then(setOfflineFiles).catch(() => {});
+    }
+  }, [transfers]);
 
   // Deselect peer if they disconnect
   useEffect(() => {
@@ -861,6 +955,17 @@ export default function App() {
     setMySharesState([]);
     setSharedFiles([]);
   }, [setSharedFiles]);
+
+  // ── Offline file handlers ─────────────────────────────────────────────────────
+  const handleDeleteOffline = useCallback((id) => {
+    deleteReceivedFile(id).then(() =>
+      setOfflineFiles((prev) => prev.filter((f) => f.id !== id))
+    ).catch(() => {});
+  }, []);
+
+  const handleClearOffline = useCallback(() => {
+    clearReceivedFiles().then(() => setOfflineFiles([])).catch(() => {});
+  }, []);
 
   // ── Push send ─────────────────────────────────────────────────────────────────
 
@@ -919,7 +1024,7 @@ export default function App() {
           </div>
         </noscript>
 
-        {/* ── Main 4-column grid ── */}
+        {/* ── Main 5-column grid ── */}
         <main className="main">
 
           {/* Col 1: Peers */}
@@ -979,6 +1084,13 @@ export default function App() {
               </div>
             )}
           </section>
+
+          {/* Col 5: Offline saved files (IndexedDB) */}
+          <OfflineFilesPanel
+            files={offlineFiles}
+            onDelete={handleDeleteOffline}
+            onClear={handleClearOffline}
+          />
 
         </main>
 
@@ -1113,8 +1225,8 @@ function GlobalStyles() {
       .my-label strong { color: var(--text-bright); }
       .my-ip, .my-br { font-size: 11px; }
 
-      /* Main 4-column grid */
-      .main { flex: 1; display: grid; grid-template-columns: 210px 1fr 1fr 270px; overflow: hidden; min-height: 0; }
+      /* Main 5-column grid */
+      .main { flex: 1; display: grid; grid-template-columns: 210px 1fr 1fr 270px 230px; overflow: hidden; min-height: 0; }
       .panel { display: flex; flex-direction: column; border-right: 1px solid var(--border); overflow: hidden; min-height: 0; }
       .panel:last-child { border-right: none; }
       .panel-header { display: flex; align-items: center; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid var(--border); background: var(--bg2); flex-shrink: 0; }
@@ -1382,6 +1494,25 @@ function GlobalStyles() {
       /* Prevent iOS zoom on input focus */
       @supports (-webkit-touch-callout: none) {
         .field input { font-size: 16px; }
+      }
+
+      /* ─── Offline / Saved Files panel ─── */
+      .offline-panel { background: var(--bg); }
+      .offline-list { overflow-y: auto; flex: 1; padding: 6px; display: flex; flex-direction: column; gap: 4px; -webkit-overflow-scrolling: touch; }
+      .offline-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg2); transition: all 0.15s; }
+      .offline-row:hover { border-color: var(--border-bright); }
+
+      /* ─── Relay transport badge (shown in transfer rows) ─── */
+      .badge-relay { font-family: var(--font-mono); font-size: 9px; background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.3); color: var(--amber); padding: 1px 5px; border-radius: 3px; white-space: nowrap; margin-left: 4px; }
+
+      /* ─── Responsive: hide offline panel on narrow viewports ─── */
+      @media (max-width: 1400px) {
+        .main { grid-template-columns: 210px 1fr 1fr 270px; }
+        .offline-panel { display: none; }
+      }
+      @media (max-width: 900px) {
+        .main { grid-template-columns: 180px 1fr 1fr; }
+        .right-panel { display: none; }
       }
     `}</style>
   );

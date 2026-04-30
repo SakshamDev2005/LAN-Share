@@ -118,12 +118,30 @@ wss.on("connection", (ws, req) => {
       name: "Unknown", userAgent: "", serverSeenIP,
       os: null, browser: null, deviceType: null,
       localIPs: [], screen: null, hardware: null, sharedFiles: [],
+      publicKeyB64: null, // ← ECDH P-256 public key, set on register
     },
   });
 
   send(ws, { type: "welcome", peerId, serverSeenIP });
 
-  ws.on("message", (raw) => {
+  ws.on("message", (raw, isBinary) => {
+    // ── Binary frame: relay forwarding ────────────────────────────────────────
+    // When the peer sends a relay-chunk JSON header, we store pendingRelayTo.
+    // The VERY NEXT message (which is a raw binary ArrayBuffer) is then
+    // forwarded verbatim to that target peer.
+    if (isBinary) {
+      const p = peers.get(peerId);
+      if (p?.pendingRelayTo) {
+        const target = peers.get(p.pendingRelayTo);
+        p.pendingRelayTo = null;
+        if (target && target.ws.readyState === 1) {
+          target.ws.send(raw); // forward raw binary
+        }
+      }
+      return;
+    }
+
+    // ── Text/JSON frame ───────────────────────────────────────────────────────
     // raw is already capped to MAX_PAYLOAD_BYTES by maxPayload option
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
@@ -139,17 +157,23 @@ wss.on("connection", (ws, req) => {
         if (isRateLimited()) return;
         const p = peers.get(peerId);
         if (p) {
+          // Validate publicKeyB64: P-256 raw key = 65 bytes = 88 base64 chars
+          const rawPubKey = str(msg.publicKeyB64, 92);
+          const validPubKey = rawPubKey && /^[A-Za-z0-9+/]{87}=?$/.test(rawPubKey)
+            ? rawPubKey : null;
+
           p.meta = {
             ...p.meta,
-            name:       str(msg.name, MAX_NAME_LENGTH)       || "Unknown",
-            userAgent:  str(msg.userAgent, MAX_UA_LENGTH),
+            name:         str(msg.name, MAX_NAME_LENGTH)       || "Unknown",
+            userAgent:    str(msg.userAgent, MAX_UA_LENGTH),
             // Accept only plain objects for structured fields; drop anything suspicious
-            os:         (msg.os         && typeof msg.os === "object"         && !Array.isArray(msg.os))         ? { name: str(msg.os.name, 64), short: str(msg.os.short, 16), icon: str(msg.os.icon, 8) }         : null,
-            browser:    (msg.browser    && typeof msg.browser === "object"    && !Array.isArray(msg.browser))    ? { name: str(msg.browser.name, 64), short: str(msg.browser.short, 16), icon: str(msg.browser.icon, 8) } : null,
-            deviceType: ["phone","tablet","desktop"].includes(msg.deviceType) ? msg.deviceType : null,
-            localIPs:   Array.isArray(msg.localIPs) ? msg.localIPs.slice(0, 8).map((ip) => str(ip, 45)).filter((ip) => /^[\d.a-f:]+$/.test(ip)) : [],
-            screen:     null,   // not forwarded — no need to expose to other peers
-            hardware:   null,   // not forwarded — no need to expose to other peers
+            os:           (msg.os         && typeof msg.os === "object"         && !Array.isArray(msg.os))         ? { name: str(msg.os.name, 64), short: str(msg.os.short, 16), icon: str(msg.os.icon, 8) }         : null,
+            browser:      (msg.browser    && typeof msg.browser === "object"    && !Array.isArray(msg.browser))    ? { name: str(msg.browser.name, 64), short: str(msg.browser.short, 16), icon: str(msg.browser.icon, 8) } : null,
+            deviceType:   ["phone","tablet","desktop"].includes(msg.deviceType) ? msg.deviceType : null,
+            localIPs:     Array.isArray(msg.localIPs) ? msg.localIPs.slice(0, 8).map((ip) => str(ip, 45)).filter((ip) => /^[\d.a-f:]+$/.test(ip)) : [],
+            screen:       null,   // not forwarded — no need to expose to other peers
+            hardware:     null,   // not forwarded — no need to expose to other peers
+            publicKeyB64: validPubKey,  // ← safe to broadcast (this IS the public key)
           };
         }
         broadcastPeerList();
@@ -182,6 +206,24 @@ wss.on("connection", (ws, req) => {
       case "file-not-found":
         if (typeof msg.to === "string" && msg.to.length === 36) {
           route(peerId, msg.to, msg);
+        }
+        break;
+
+      // ── WebSocket relay (fallback when WebRTC P2P fails) ──────────────────
+      // relay-meta: JSON header describing a relay transfer
+      // relay-chunk: JSON chunk descriptor (followed immediately by a binary frame)
+      // relay-cancel: abort signal
+      case "relay-meta":
+      case "relay-chunk":
+      case "relay-cancel":
+        if (isRateLimited()) return;
+        if (typeof msg.to === "string" && msg.to.length === 36) {
+          route(peerId, msg.to, msg);
+          // Set a flag so the NEXT binary frame from this peer is forwarded too
+          const p = peers.get(peerId);
+          if (p && msg.type === "relay-chunk") {
+            p.pendingRelayTo = msg.to;
+          }
         }
         break;
 
