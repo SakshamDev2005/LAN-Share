@@ -9,17 +9,22 @@
  * Cache versioning: bump CACHE_VERSION on each deploy to purge stale assets.
  */
 
-const CACHE_VERSION = "lanshare-v3-1";
+const CACHE_VERSION = "lanshare-v3-2";
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
+
+// Derive the base path from where the SW itself is served.
+// e.g. if sw.js is at /Lanshare/sw.js → BASE = "/Lanshare/"
+// if sw.js is at /sw.js → BASE = "/"
+const BASE = new URL(".", self.location).pathname;
 
 // App shell assets to pre-cache on install
 // Vite hashes these filenames — we only pre-cache the root and let
 // the runtime cache fill in the hashed bundles.
 const PRECACHE_URLS = [
-  "/",
-  "/index.html",
-  "/site.webmanifest",
-  "/favicon.svg",
+  BASE,
+  `${BASE}index.html`,
+  `${BASE}site.webmanifest`,
+  `${BASE}favicon.svg`,
 ];
 
 // ─── Install ──────────────────────────────────────────────────────────────────
@@ -63,7 +68,7 @@ self.addEventListener("fetch", (event) => {
 
   // Strategy: stale-while-revalidate for JS/CSS assets (Vite hashed bundles),
   //            cache-first for everything else (HTML shell, icons, manifest)
-  const isAsset = url.pathname.startsWith("/assets/") ||
+  const isAsset = url.pathname.startsWith(`${BASE}assets/`) ||
                   url.pathname.endsWith(".js") ||
                   url.pathname.endsWith(".css") ||
                   url.pathname.endsWith(".woff2");
@@ -96,7 +101,7 @@ self.addEventListener("fetch", (event) => {
       } catch {
         // Fallback to root HTML shell for navigation requests
         if (request.mode === "navigate") {
-          const shell = await cache.match("/") || await cache.match("/index.html");
+          const shell = await cache.match(BASE) || await cache.match(`${BASE}index.html`);
           if (shell) return shell;
         }
         return new Response("Offline — LanShare is not available right now.", {
