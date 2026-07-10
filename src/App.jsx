@@ -131,6 +131,28 @@ function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+// ─── Bottom Nav ───────────────────────────────────────────────────────────────
+
+function BottomNav({ activeTab, onChange }) {
+  const tabs = [
+    { id: "peers", label: "Peers", icon: "💻" },
+    { id: "shares", label: "Share", icon: "📤" },
+    { id: "browse", label: "Browse", icon: "📡" },
+    { id: "transfers", label: "Transfers", icon: "⚡" },
+    { id: "offline", label: "Saved", icon: "💾" }
+  ];
+  return (
+    <nav className="bottom-nav">
+      {tabs.map((t) => (
+        <button key={t.id} className={`bn-tab ${activeTab === t.id ? "active" : ""}`} onClick={() => onChange(t.id)}>
+          <span className="bn-icon">{t.icon}</span>
+          <span className="bn-label">{t.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 // ─── Navbar ───────────────────────────────────────────────────────────────────
 
 function Navbar({ activePage, onNavigate, onOpenFeedback }) {
@@ -511,7 +533,7 @@ function PeerCard({ peer, isSelected, onSelect }) {
 
 // ─── My Shares Panel ─────────────────────────────────────────────────────────
 
-function MySharesPanel({ shares, onAdd, onRemove, onClear }) {
+function MySharesPanel({ shares, onAdd, onRemove, onClear, className = "" }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef(null);
 
@@ -522,7 +544,7 @@ function MySharesPanel({ shares, onAdd, onRemove, onClear }) {
   };
 
   return (
-    <section className="panel shares-panel">
+    <section className={`panel shares-panel ${className}`}>
       <div className="panel-header">
         <span className="panel-title">MY SHARED FILES</span>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -587,11 +609,11 @@ function MySharesPanel({ shares, onAdd, onRemove, onClear }) {
 
 // ─── Browse Panel (pull files from others) ────────────────────────────────────
 
-function BrowsePanel({ peers, myId, onRequest }) {
+function BrowsePanel({ peers, myId, onRequest, className = "" }) {
   const peersWithFiles = peers.filter((p) => p.id !== myId && (p.sharedFiles?.length ?? 0) > 0);
 
   return (
-    <section className="panel browse-panel">
+    <section className={`panel browse-panel ${className}`}>
       <div className="panel-header">
         <span className="panel-title">BROWSE NETWORK</span>
         <span className="peer-count">
@@ -833,7 +855,7 @@ function MyDeviceBadge({ deviceInfo, myIP, name, myFingerprint }) {
 
 // ─── Offline Files Panel (IndexedDB) ──────────────────────────────────────────
 
-function OfflineFilesPanel({ files, onDelete, onClear }) {
+function OfflineFilesPanel({ files, onDelete, onClear, className = "" }) {
   const handleDownload = useCallback(async (id, fileName) => {
     const url = await getReceivedFileURL(id);
     if (!url) return;
@@ -843,7 +865,7 @@ function OfflineFilesPanel({ files, onDelete, onClear }) {
   }, []);
 
   return (
-    <section className="panel offline-panel">
+    <section className={`panel offline-panel ${className}`}>
       <div className="panel-header">
         <span className="panel-title">💾 SAVED FILES</span>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -888,6 +910,7 @@ export default function App() {
   const [selectedPeer, setSelectedPeer] = useState(null);
   const [activePage, setActivePage] = useState("app");
   const [showFeedback, setShowFeedback] = useState(false);
+  const [mobileTab, setMobileTab] = useState("peers");
 
   // My shared files: { id, name, size, mimeType, file }
   const [myShares, setMySharesState] = useState([]);
@@ -897,6 +920,7 @@ export default function App() {
 
   const signalingRef = useRef(null);
   const webrtcHandlerRef = useRef(null);
+  const binaryHandlerRef = useRef(null);
   const onPeersUpdatedRef = useRef(null); // stable ref to onPeersUpdated
   const myIdRef = useRef(null);
 
@@ -911,19 +935,25 @@ export default function App() {
     webrtcHandlerRef.current?.(msg);
   }, []);
 
+  const handleBinaryMsg = useCallback((data) => {
+    binaryHandlerRef.current?.(data);
+  }, []);
+
   const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef } = useSignaling(
     SIGNALING_URL,
     config?.name ?? "Unknown",
-    handleSignalingMsg
+    handleSignalingMsg,
+    handleBinaryMsg
   );
 
   useEffect(() => { myIdRef.current = myId; }, [myId]);
   useEffect(() => { signalingRef.current = (obj) => send(obj); }, [send]);
 
-  const { handleSignalingMessage, sendFile, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
+  const { handleSignalingMessage, handleBinaryMessage, sendFile, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
     useWebRTC(myId, signalingRef, wsRef, myKeyPair);
 
   useEffect(() => { webrtcHandlerRef.current = handleSignalingMessage; }, [handleSignalingMessage]);
+  useEffect(() => { binaryHandlerRef.current = handleBinaryMessage; }, [handleBinaryMessage]);
   useEffect(() => { onPeersUpdatedRef.current = onPeersUpdated; }, [onPeersUpdated]);
 
   // Load offline received files from IndexedDB on mount
@@ -1044,7 +1074,7 @@ export default function App() {
         <main className="main">
 
           {/* Col 1: Peers */}
-          <section className="panel peers-panel" aria-label="Discovered peers on the local network">
+          <section className={`panel peers-panel ${mobileTab === 'peers' ? 'mobile-active' : ''}`} aria-label="Discovered peers on the local network">
             <div className="panel-header">
               <span className="panel-title">PEERS</span>
               <span className="peer-count">{peers.length}</span>
@@ -1068,6 +1098,7 @@ export default function App() {
 
           {/* Col 2: My Shares */}
           <MySharesPanel
+            className={mobileTab === 'shares' ? 'mobile-active' : ''}
             shares={myShares}
             onAdd={addShares}
             onRemove={removeShare}
@@ -1075,10 +1106,10 @@ export default function App() {
           />
 
           {/* Col 3: Browse Network */}
-          <BrowsePanel peers={peers} myId={myId} onRequest={requestFile} />
+          <BrowsePanel peers={peers} myId={myId} onRequest={requestFile} className={mobileTab === 'browse' ? 'mobile-active' : ''} />
 
           {/* Col 4: Push send + Transfers */}
-          <section className="panel right-panel">
+          <section className={`panel right-panel ${mobileTab === 'transfers' ? 'mobile-active' : ''}`}>
             <div className="panel-header">
               <span className="panel-title">PUSH & TRANSFERS</span>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -1103,6 +1134,7 @@ export default function App() {
 
           {/* Col 5: Offline saved files (IndexedDB) */}
           <OfflineFilesPanel
+            className={mobileTab === 'offline' ? 'mobile-active' : ''}
             files={offlineFiles}
             onDelete={handleDeleteOffline}
             onClear={handleClearOffline}
@@ -1117,6 +1149,7 @@ export default function App() {
           {myIP && <><span className="footer-sep">·</span><span>IP: <code>{myIP}</code></span></>}
           {myShares.length > 0 && <><span className="footer-sep">·</span><span className="footer-sharing">Sharing {myShares.length} file{myShares.length !== 1 ? "s" : ""}</span></>}
         </footer>
+        {activePage === 'app' && <BottomNav activeTab={mobileTab} onChange={setMobileTab} />}
       </div>
     </>
   );
@@ -1394,7 +1427,15 @@ function GlobalStyles() {
       ::-webkit-scrollbar-track { background: var(--bg); }
       ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 2px; }
 
-      /* ─── Tablet: 2-column layout ─── */
+      /* ─── Bottom Nav ─── */
+      .bottom-nav { display: none; }
+
+      /* ─── Responsive Layout ─── */
+      @media (max-width: 1400px) {
+        .main { grid-template-columns: 210px 1fr 1fr 270px; }
+        .offline-panel { display: none; }
+      }
+
       @media (max-width: 1000px) {
         .main { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
         .panel { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
@@ -1402,10 +1443,29 @@ function GlobalStyles() {
         .panel:nth-last-child(-n+2) { border-bottom: none; }
         .sv-label { display: none; }
         .nav-social-sv { width: 32px; padding: 0; }
+        /* Keep offline panel hidden on tablet to maintain 2x2 grid */
+        .offline-panel { display: none; }
       }
 
-      /* ─── Mobile: single-column scrollable layout ─── */
+      /* ─── Mobile: single-column active tab layout ─── */
       @media (max-width: 600px) {
+        /* Bottom Nav */
+        .bottom-nav {
+          display: flex; align-items: center; justify-content: space-around;
+          background: rgba(14,19,24,0.95); backdrop-filter: blur(20px);
+          border-top: 1px solid var(--border); padding: 8px 12px 24px;
+          flex-shrink: 0; z-index: 50;
+        }
+        .bn-tab {
+          display: flex; flex-direction: column; align-items: center; gap: 4px;
+          background: transparent; border: none; color: var(--text-dim);
+          font-family: var(--font-mono); font-size: 10px; cursor: pointer;
+          padding: 6px 12px; border-radius: var(--radius); transition: all 0.2s;
+        }
+        .bn-tab.active { color: var(--green); }
+        .bn-icon { font-size: 20px; line-height: 1; }
+        .bn-label { font-weight: 500; }
+
         /* Navbar mobile */
         .nav-links { display: none; }
         .nav-socials { display: none; }
@@ -1419,40 +1479,30 @@ function GlobalStyles() {
         .header-center { display: none; }
         .logo-sm { font-size: 16px; }
 
-        /* Switch main from grid to scrollable column */
+        /* Switch main to show only the active panel */
         .main {
           display: flex;
           flex-direction: column;
-          overflow-y: auto;
-          overflow-x: hidden;
-          -webkit-overflow-scrolling: touch;
-          min-height: 0;
+          flex: 1;
+          overflow: hidden;
         }
         .panel {
-          border-right: none !important;
-          border-bottom: 1px solid var(--border);
-          overflow: visible;
-          flex-shrink: 0;
-          min-height: 0;
+          display: none !important;
+          border: none !important;
+          width: 100%;
+          height: 100%;
+          flex: 1;
         }
-        .panel:last-child { border-bottom: none; }
+        .panel.mobile-active { display: flex !important; }
 
-        /* Peers panel — show as compact horizontal scroll or limited height */
-        .peers-panel { max-height: 220px; overflow: hidden; }
-        .peer-list { overflow-y: auto; max-height: 170px; -webkit-overflow-scrolling: touch; }
-
-        /* Shares panel — auto height based on content */
-        .shares-panel { }
-        .share-list { max-height: 200px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-
-        /* Browse panel — auto height based on content */
-        .browse-panel { }
-        .browse-list { max-height: 250px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-
-        /* Right panel (push + transfers) */
-        .right-panel { }
-        .transfer-list { max-height: 200px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-        .transfer-name { max-width: 160px; }
+        /* Inner scroll containers inside panels need to stretch */
+        .peers-panel, .shares-panel, .browse-panel, .right-panel, .offline-panel {
+          max-height: none;
+        }
+        .peer-list, .share-list, .browse-list, .transfer-list, .offline-list {
+          max-height: none;
+          flex: 1;
+        }
 
         /* Dropzone bigger touch target */
         .dropzone { padding: 16px 10px; min-height: 70px; }
@@ -1473,10 +1523,8 @@ function GlobalStyles() {
         .share-row { padding: 10px 8px; }
 
         /* Footer compact */
-        .footer { padding: 6px 12px; gap: 4px; justify-content: center; text-align: center; }
-        .footer-sep { display: none; }
-        .footer > span { display: block; width: 100%; }
-
+        .footer { padding: 6px 12px; gap: 4px; justify-content: center; text-align: center; display: none; }
+        
         /* Modal mobile adjustments */
         .modal { padding: 28px 20px; border-radius: 10px; }
         .modal-logo { font-size: 24px; }
@@ -1506,7 +1554,8 @@ function GlobalStyles() {
       @media (max-height: 500px) and (orientation: landscape) {
         .header { padding: 4px 12px; }
         .header-title { display: none; }
-        .footer { padding: 3px 12px; }
+        .footer { padding: 3px 12px; display: none; }
+        .bottom-nav { padding: 4px 12px 8px; }
         .modal { padding: 16px 20px; gap: 12px; }
         .modal-logo { font-size: 20px; }
         .modal-sub { margin-top: -8px; font-size: 11px; }
@@ -1526,16 +1575,6 @@ function GlobalStyles() {
 
       /* ─── Relay transport badge (shown in transfer rows) ─── */
       .badge-relay { font-family: var(--font-mono); font-size: 9px; background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.3); color: var(--amber); padding: 1px 5px; border-radius: 3px; white-space: nowrap; margin-left: 4px; }
-
-      /* ─── Responsive: hide offline panel on narrow viewports ─── */
-      @media (max-width: 1400px) {
-        .main { grid-template-columns: 210px 1fr 1fr 270px; }
-        .offline-panel { display: none; }
-      }
-      @media (max-width: 900px) {
-        .main { grid-template-columns: 180px 1fr 1fr; }
-        .right-panel { display: none; }
-      }
     `}</style>
   );
 }

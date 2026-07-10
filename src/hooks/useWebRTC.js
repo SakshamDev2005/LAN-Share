@@ -142,10 +142,12 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
 
     channel.onclose = () => {
       const state = recvStateRef.current.get(transferId);
-      if (!state) return;
-      // Only fail if this segment didn't finish and transfer isn't done yet
-      if (state.streamsLeft > 0 && state.received < state.meta.transferSize) {
-        if (!cancelledRef.current.has(transferId)) {
+      if (!state) return; // already finalised — normal close
+      // Only error if this segment closed before the full transfer completed
+      if (state.received < state.meta.transferSize && !cancelledRef.current.has(transferId)) {
+        // Decrement live stream count; only error when ALL streams are gone
+        state.streamsLeft = Math.max(0, state.streamsLeft - 1);
+        if (state.streamsLeft <= 0) {
           updateTransfer(transferId, { status: "error" });
           scheduleAutoClear(transferId);
           recvStateRef.current.delete(transferId);
@@ -352,6 +354,8 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
       size:         file.size,          // original (decompressed) size
       transferSize: wireSize,           // wire (possibly compressed) size
       compressed,
+      encrypted,
+      ivB64,
       numStreams:   nStreams,
       totalChunks:  Math.ceil(wireSize / CHUNK_SIZE),
     };
@@ -526,6 +530,11 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     relayReceiverRef.current = receiver;
   }, [addTransfer, updateTransfer, scheduleAutoClear]);
 
+  // ── Binary WS frame handler (relay) ───────────────────────────────────────
+  const handleBinaryMessage = useCallback((data) => {
+    relayReceiverRef.current?.handleBinaryFrame?.(data);
+  }, []);
+
   // ─── Cancel a transfer ───────────────────────────────────────────────────────
   const cancelTransfer = useCallback((transferId) => {
     cancelledRef.current.add(transferId);
@@ -605,6 +614,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
 
   return {
     handleSignalingMessage,
+    handleBinaryMessage,
     sendFile,
     requestFile,
     cancelTransfer,

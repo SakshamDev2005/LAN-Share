@@ -233,6 +233,7 @@ export function makeSpeedTracker() {
  *  ≥ 18 MB → 8 streams
  */
 export function streamCount(fileSize) {
+  if (fileSize <   1 * 1024 * 1024) return 1;
   if (fileSize <   6 * 1024 * 1024) return 2;
   if (fileSize <  12 * 1024 * 1024) return 4;
   if (fileSize <  18 * 1024 * 1024) return 6;

@@ -4,7 +4,7 @@ import { generateKeyPair, keyFingerprint } from "../utils/crypto.js";
 
 const PING_INTERVAL_MS = 25_000; // keep-alive ping every 25s
 
-export function useSignaling(serverUrl, preferredName, onMessage) {
+export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessage) {
   const wsRef = useRef(null);
   const pingRef = useRef(null);
   const [status, setStatus] = useState("disconnected");
@@ -19,6 +19,8 @@ export function useSignaling(serverUrl, preferredName, onMessage) {
   // Keep latest callbacks in refs so connect() closure never goes stale
   const onMessageRef = useRef(onMessage);
   onMessageRef.current = onMessage;
+  const onBinaryMessageRef = useRef(onBinaryMessage);
+  onBinaryMessageRef.current = onBinaryMessage;
   const serverUrlRef = useRef(serverUrl);
   serverUrlRef.current = serverUrl;
   const preferredNameRef = useRef(preferredName);
@@ -61,6 +63,17 @@ export function useSignaling(serverUrl, preferredName, onMessage) {
     };
 
     ws.onmessage = async (event) => {
+      // ── Binary frame: relay forwarding ──────────────────────────────────
+      if (event.data instanceof Blob) {
+        const ab = await event.data.arrayBuffer();
+        onBinaryMessageRef.current?.(ab);
+        return;
+      }
+      if (event.data instanceof ArrayBuffer) {
+        onBinaryMessageRef.current?.(event.data);
+        return;
+      }
+
       let msg;
       try { msg = JSON.parse(event.data); } catch { return; }
 

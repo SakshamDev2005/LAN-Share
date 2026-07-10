@@ -17,8 +17,8 @@ const MAX_NAME_LENGTH     = 64;
 const MAX_UA_LENGTH       = 256;
 const MAX_SHARED_FILES    = 100;
 const MAX_FILENAME_LENGTH = 255;
-const RATE_LIMIT_WINDOW   = 5_000;       // ms
-const RATE_LIMIT_MAX      = 20;          // max mutating messages per window per client
+const RATE_LIMIT_WINDOW   = 10_000;      // ms
+const RATE_LIMIT_MAX      = 200;         // max mutating messages per window per client
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -214,14 +214,21 @@ wss.on("connection", (ws, req) => {
       // relay-chunk: JSON chunk descriptor (followed immediately by a binary frame)
       // relay-cancel: abort signal
       case "relay-meta":
-      case "relay-chunk":
       case "relay-cancel":
         if (isRateLimited()) return;
         if (typeof msg.to === "string" && msg.to.length === 36) {
           route(peerId, msg.to, msg);
+        }
+        break;
+
+      // relay-chunk: exempt from rate limiter — bounded by file size,
+      // and each chunk is followed by a binary frame that's forwarded separately.
+      case "relay-chunk":
+        if (typeof msg.to === "string" && msg.to.length === 36) {
+          route(peerId, msg.to, msg);
           // Set a flag so the NEXT binary frame from this peer is forwarded too
           const p = peers.get(peerId);
-          if (p && msg.type === "relay-chunk") {
+          if (p) {
             p.pendingRelayTo = msg.to;
           }
         }

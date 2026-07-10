@@ -122,6 +122,9 @@ export function createRelayReceiver({
   // transferId → { meta, buf, received, nextChunkBinary }
   const sessions = new Map();
 
+  // Track which transferId is expecting the next binary frame
+  let pendingBinaryTransferId = null;
+
   function handleRelayMessage(msg) {
     // msg is already parsed JSON from the WS onmessage handler
     if (msg.type === "relay-meta") {
@@ -146,23 +149,33 @@ export function createRelayReceiver({
       const s = sessions.get(msg.transferId);
       if (s) {
         s.pendingChunkMeta = msg; // next binary frame belongs to this chunk
+        pendingBinaryTransferId = msg.transferId;
         return true;
       }
     }
     return false; // not handled
   }
 
+  /** Call this when a binary WebSocket frame arrives */
+  function handleBinaryFrame(data) {
+    if (!pendingBinaryTransferId) return;
+    const tid = pendingBinaryTransferId;
+    pendingBinaryTransferId = null;
+    handleRelayBinary(data, tid);
+  }
+
   function handleRelayBinary(data, transferId) {
     const s = sessions.get(transferId);
     if (!s || !s.pendingChunkMeta) return;
 
+    const chunkMeta = s.pendingChunkMeta;
     const chunk = new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer);
-    const { offset } = s.pendingChunkMeta;
+    const { offset } = chunkMeta;
     s.buf.set(chunk, offset);
     s.received += chunk.byteLength;
     s.pendingChunkMeta = null;
 
-    onChunk?.({ transferId, chunkIndex: s.pendingChunkMeta?.chunkIndex, offset, total: s.meta.wireSize, data });
+    onChunk?.({ transferId, chunkIndex: chunkMeta.chunkIndex, offset, total: s.meta.wireSize, data });
 
     if (s.received >= s.meta.wireSize) {
       const meta = s.meta;
@@ -172,5 +185,5 @@ export function createRelayReceiver({
     }
   }
 
-  return { handleRelayMessage, handleRelayBinary };
+  return { handleRelayMessage, handleRelayBinary, handleBinaryFrame };
 }
