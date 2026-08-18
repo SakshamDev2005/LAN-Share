@@ -9,7 +9,7 @@
  * Cache versioning: bump CACHE_VERSION on each deploy to purge stale assets.
  */
 
-const CACHE_VERSION = "lanshare-v3-2";
+const CACHE_VERSION = "lanshare-v3-3";
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 
 // Derive the base path from where the SW itself is served.

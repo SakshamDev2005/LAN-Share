@@ -142,10 +142,11 @@ function BottomNav({ activeTab, onChange }) {
     { id: "offline", label: "Saved", icon: "💾" }
   ];
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" aria-label="App sections">
       {tabs.map((t) => (
-        <button key={t.id} className={`bn-tab ${activeTab === t.id ? "active" : ""}`} onClick={() => onChange(t.id)}>
-          <span className="bn-icon">{t.icon}</span>
+        <button key={t.id} className={`bn-tab ${activeTab === t.id ? "active" : ""}`} onClick={() => onChange(t.id)}
+          aria-current={activeTab === t.id ? "page" : undefined}>
+          <span className="bn-icon" aria-hidden="true">{t.icon}</span>
           <span className="bn-label">{t.label}</span>
         </button>
       ))}
@@ -238,10 +239,6 @@ function Navbar({ activePage, onNavigate, onOpenFeedback }) {
           <div className="nav-mobile-socials">
             <a href="https://github.com/Sakshamdev2005" target="_blank" rel="noopener noreferrer"
               className="nav-social-link" aria-label="GitHub"><GitHubIcon /></a>
-            <a href="https://twitter.com/" target="_blank" rel="noopener noreferrer"
-              className="nav-social-link" aria-label="X"><XIcon /></a>
-            <a href="https://discord.gg/" target="_blank" rel="noopener noreferrer"
-              className="nav-social-link" aria-label="Discord"><DiscordIcon /></a>
             <a href="https://syberverse.netlify.app" target="_blank" rel="noopener noreferrer"
               className="nav-social-link" aria-label="SyberVerse">
               <GlobeIcon />
@@ -356,91 +353,33 @@ function FeedbackModal({ onClose }) {
 const GUIDE_ARTICLES = [
   {
     id: 1, icon: "🚀",
-    title: "Getting Started in 60 Seconds",
-    date: "Apr 2026", tag: "Beginner", tagColor: "green",
-    content: [
-      "Open LanShare in Chrome, Edge, or Firefox on two devices on the same Wi-Fi network.",
-      "Enter a display name (or let LanShare auto-detect it) and click \"Connect\".",
-      "Your device appears in the PEERS list on other devices instantly — no pairing codes, no accounts.",
-      "That's it. No cloud, no install, no sign-up. Start transferring immediately.",
-    ]
+    title: "Getting Started",
+    tag: "Beginner", tagColor: "green",
+    summary: "Open LanShare on two devices on the same Wi-Fi. Enter a name and hit Connect — your device shows up in the Peers panel instantly. No accounts, no installs, no pairing codes.",
   },
   {
     id: 2, icon: "📤",
-    title: "Push Files: Direct Send",
-    date: "Apr 2026", tag: "Core Feature", tagColor: "blue",
-    content: [
-      "Select a peer from the PEERS panel — their device card highlights in green.",
-      "Drag & drop files into the PUSH panel, or click to browse. Multiple files supported.",
-      "Files are compressed, AES-256-GCM encrypted, then split across parallel streams for max speed.",
-      "Watch real-time MB/s speed and progress bars — cancel any transfer mid-flight if needed.",
-    ]
+    title: "Push & Browse Files",
+    tag: "Core", tagColor: "blue",
+    summary: "Select a peer and drop files into the Push panel to send directly. Add files to My Shared Files to let any peer pull them on demand from the Browse tab.",
   },
   {
-    id: 3, icon: "📁",
-    title: "Share Files: Network Library",
-    date: "Apr 2026", tag: "Core Feature", tagColor: "blue",
-    content: [
-      "Add files to MY SHARED FILES to make them visible as a browseable library to all peers.",
-      "Other users see your files in BROWSE NETWORK and can pull any file with one click.",
-      "Shared files are announced over the signaling channel — file content never touches the server.",
-      "Remove files from sharing any time; they disappear from all peer views immediately.",
-    ]
+    id: 3, icon: "💬",
+    title: "Text, Links & Clipboard",
+    tag: "Core", tagColor: "blue",
+    summary: "Switch tabs in the Push panel to send plain text, URLs, or your clipboard to a peer. Trust a device to allow clipboard requests from them.",
   },
   {
     id: 4, icon: "🔒",
-    title: "End-to-End Encryption: ECDH + AES-256-GCM",
-    date: "Apr 2026", tag: "Security", tagColor: "amber",
-    content: [
-      "LanShare generates a fresh ECDH P-256 key pair per session — your private key never leaves the browser.",
-      "When a peer connects, their public key is exchanged via the signaling server; HKDF-SHA-256 derives a shared AES-256-GCM key.",
-      "Every file is encrypted before transmission; the GCM auth tag detects any tampering or corruption.",
-      "Compare the 🔒 key fingerprint shown in the header with your peer out-of-band to prevent MITM attacks.",
-    ]
+    title: "End-to-End Encrypted",
+    tag: "Security", tagColor: "amber",
+    summary: "Every transfer is AES-256-GCM encrypted in the browser before it leaves your device. Files never touch the server — the signaling server only sees public keys.",
   },
   {
-    id: 5, icon: "📡",
-    title: "WebSocket Relay Fallback",
-    date: "Apr 2026", tag: "Reliability", tagColor: "amber",
-    content: [
-      "In rare cases — strict corporate NAT, isolated VLANs — WebRTC peer connections can fail to establish.",
-      "LanShare automatically detects this and retries via a secure WebSocket relay through the signaling server.",
-      "Relayed transfers are shown with an amber \"Relay\" badge in the transfer list so you always know the path.",
-      "The relay still respects per-peer rate limits and payload caps to prevent abuse.",
-    ]
-  },
-  {
-    id: 6, icon: "💾",
-    title: "Offline Access: IndexedDB Persistence",
-    date: "Apr 2026", tag: "Offline", tagColor: "purple",
-    content: [
-      "Every file you receive is automatically saved to your browser's IndexedDB — no manual action needed.",
-      "Even after closing the tab or reloading, your received files appear in the SAVED FILES panel.",
-      "Re-download any saved file with one click, or delete individual files to free space.",
-      "LanShare installs as a PWA — add it to your home screen for instant offline access.",
-    ]
-  },
-  {
-    id: 7, icon: "⚡",
-    title: "Performance: Parallel Streams",
-    date: "Apr 2026", tag: "Advanced", tagColor: "purple",
-    content: [
-      "Small files (< 6 MB) use a single optimized stream. Large files are split across up to 8 parallel WebRTC data channels.",
-      "Each channel carries a different byte range — like aria2c multi-connection downloading, but for sending.",
-      "Files are gzip-compressed before transfer if the codec ratio exceeds 5% savings.",
-      "Use 5 GHz Wi-Fi for best results; close bandwidth-heavy background apps during large transfers.",
-    ]
-  },
-  {
-    id: 8, icon: "🌐",
-    title: "Internet Transfers: TURN Server",
-    date: "Apr 2026", tag: "Advanced", tagColor: "blue",
-    content: [
-      "By default LanShare is optimised for LAN — but it also works across the internet with a TURN server.",
-      "Set VITE_TURN_USER and VITE_TURN_CRED environment variables to point to your own TURN credentials.",
-      "The Open Relay free tier is used as a dev fallback — not recommended for production traffic.",
-      "Self-host the signaling server (Node.js + ws) on any cloud platform; a Procfile and railway.json are included.",
-    ]
+    id: 5, icon: "💾",
+    title: "Offline & PWA",
+    tag: "Offline", tagColor: "purple",
+    summary: "Received files are saved locally in your browser (IndexedDB) and available in the Saved tab even after closing the tab. Install LanShare as a PWA for home-screen access.",
   },
 ];
 
@@ -450,22 +389,15 @@ function GuidePage({ onBack }) {
       <div className="guide-hero">
         <div className="guide-hero-bg" />
         <div className="guide-hero-content">
-          <span className="guide-hero-badge">📖 Documentation &amp; Feature Guide</span>
+          <span className="guide-hero-badge">📖 Feature Guide</span>
           <h1>LanShare Guide</h1>
-          <p>Everything you need to know about peer-to-peer file transfers, end-to-end encryption, offline access, and enterprise reliability features.</p>
+          <p>Everything you need to get started with peer-to-peer file sharing on your local network.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 4 }}>
             <button className="btn-connect guide-back-btn" onClick={onBack}>⚡ Open Transfer App</button>
             <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer"
               style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>★ Star on GitHub</a>
           </div>
         </div>
-      </div>
-
-      {/* Feature tags legend */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "0 24px 16px", maxWidth: 1200, margin: "0 auto" }}>
-        {[["green","Beginner"],["blue","Core / Advanced"],["amber","Security / Reliability"],["purple","Offline / Performance"]].map(([c,l]) => (
-          <span key={c} className={`guide-tag guide-tag-${c}`}>{l}</span>
-        ))}
       </div>
 
       <div className="guide-grid">
@@ -475,20 +407,10 @@ function GuidePage({ onBack }) {
               <span className="guide-card-icon">{guide.icon}</span>
               <div>
                 <h3 className="guide-card-title">{guide.title}</h3>
-                <div className="guide-card-meta">
-                  <span className={`guide-tag guide-tag-${guide.tagColor}`}>{guide.tag}</span>
-                  <span className="guide-date">{guide.date}</span>
-                </div>
+                <span className={`guide-tag guide-tag-${guide.tagColor}`}>{guide.tag}</span>
               </div>
             </div>
-            <ol className="guide-steps">
-              {guide.content.map((step, i) => (
-                <li key={i} className="guide-step">
-                  <span className="guide-step-num">{i + 1}</span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
+            <p className="guide-card-summary">{guide.summary}</p>
           </article>
         ))}
       </div>
@@ -505,12 +427,20 @@ function GuidePage({ onBack }) {
 
 // ─── Peer Card ────────────────────────────────────────────────────────────────
 
-function PeerCard({ peer, isSelected, onSelect }) {
+function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
   const ip = bestIP(peer);
   const fileCount = peer.sharedFiles?.length ?? 0;
+
+  const handleTrustToggle = (e) => {
+    e.stopPropagation();
+    onToggleTrust(peer.id);
+  };
+
   return (
     <div className={`peer-card ${isSelected ? "selected" : ""}`}
       onClick={() => onSelect(peer)} role="button" tabIndex={0}
+      aria-label={`Select peer: ${peer.name}`}
+      aria-pressed={isSelected}
       onKeyDown={(e) => e.key === "Enter" && onSelect(peer)}>
       <div className="pc-top">
         <span className="pc-os-icon">{peer.os?.icon ?? "💻"}</span>
@@ -519,6 +449,9 @@ function PeerCard({ peer, isSelected, onSelect }) {
           {ip && <span className="pc-ip">{ip}</span>}
         </div>
         <div className="pc-badges">
+          <button className={`btn-trust ${isTrusted ? "trusted" : ""}`} onClick={handleTrustToggle} title={isTrusted ? "Trusted Device" : "Trust Device"}>
+            {isTrusted ? "🛡 Trusted" : "☆ Trust"}
+          </button>
           {fileCount > 0 && <span className="badge-files">{fileCount} file{fileCount !== 1 ? "s" : ""}</span>}
           {isSelected && <span className="badge-sel">✓</span>}
         </div>
@@ -663,16 +596,36 @@ function BrowsePanel({ peers, myId, onRequest, className = "" }) {
 
 // ─── Send Panel (push to selected peer) ──────────────────────────────────────
 
-function SendPanel({ selectedPeer, onFiles, status }) {
+function SendPanel({ selectedPeer, onPayloads, status, onRequestClipboard }) {
+  const [tab, setTab] = useState("file"); // "file", "text", "clipboard"
+  const [textValue, setTextValue] = useState("");
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef(null);
   const disabled = !selectedPeer || status !== "connected";
 
   const handleDrop = (e) => {
     e.preventDefault(); setDragging(false);
-    if (disabled) return;
+    if (disabled || tab !== "file") return;
     const f = [...e.dataTransfer.files];
-    if (f.length) onFiles(f);
+    if (f.length) onPayloads(f.map(file => ({ type: "file", data: file })));
+  };
+
+  const handleSendText = () => {
+    if (disabled || !textValue.trim()) return;
+    const isLink = /^https?:\/\//i.test(textValue.trim());
+    onPayloads([{ type: isLink ? "link" : "text", name: isLink ? "Link" : "Text", data: textValue }]);
+    setTextValue("");
+  };
+
+  const handleSendClipboard = async () => {
+    if (disabled) return;
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) onPayloads([{ type: "clipboard", name: "Clipboard", data: text }]);
+    } catch (e) {
+      console.error("Clipboard read failed", e);
+      alert("Please grant clipboard permissions to use this feature.");
+    }
   };
 
   return (
@@ -689,24 +642,61 @@ function SendPanel({ selectedPeer, onFiles, status }) {
           </div>
         </div>
       ) : (
-        <div className="send-hint">← Select a peer to push files directly</div>
+        <div className="send-hint">← Select a peer to push directly</div>
       )}
 
-      <div
-        className={`dropzone ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); if (!disabled) setDragging(true); }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={handleDrop}
-        onClick={() => !disabled && inputRef.current?.click()}
-        role="button" tabIndex={0}
-        onKeyDown={(e) => e.key === "Enter" && !disabled && inputRef.current?.click()}
-      >
-        <input ref={inputRef} type="file" multiple style={{ display: "none" }}
-          onChange={(e) => { const f = [...e.target.files]; if (f.length) onFiles(f); e.target.value = ""; }} />
-        <div className="drop-icon">⬆</div>
-        <div className="drop-text">
-          {disabled ? (selectedPeer ? "Not connected" : "Select a peer first") : dragging ? "Release to send" : "Push: drop or click"}
-        </div>
+      <div className="send-tabs">
+        <button className={`send-tab ${tab === "file" ? "active" : ""}`} onClick={() => setTab("file")}>📁 Files</button>
+        <button className={`send-tab ${tab === "text" ? "active" : ""}`} onClick={() => setTab("text")}>💬 Text</button>
+        <button className={`send-tab ${tab === "clipboard" ? "active" : ""}`} onClick={() => setTab("clipboard")}>📋 Clipboard</button>
+      </div>
+
+      <div className="send-tab-content">
+        {tab === "file" && (
+          <div
+            className={`dropzone ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); if (!disabled) setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+            onClick={() => !disabled && inputRef.current?.click()}
+            role="button" tabIndex={0}
+            onKeyDown={(e) => e.key === "Enter" && !disabled && inputRef.current?.click()}
+          >
+            <input ref={inputRef} type="file" multiple style={{ display: "none" }}
+              onChange={(e) => { const f = [...e.target.files]; if (f.length) onPayloads(f.map(file => ({ type: "file", data: file }))); e.target.value = ""; }} />
+            <div className="drop-icon">⬆</div>
+            <div className="drop-text">
+              {disabled ? (selectedPeer ? "Not connected" : "Select a peer first") : dragging ? "Release to send" : "Push Files: drop or click"}
+            </div>
+          </div>
+        )}
+        {tab === "text" && (
+          <div className="send-text-area">
+            <textarea
+              className="send-textarea"
+              placeholder="Type a message or paste a link..."
+              value={textValue}
+              onChange={(e) => setTextValue(e.target.value)}
+              disabled={disabled}
+            />
+            <button className="btn-connect" disabled={disabled || !textValue.trim()} onClick={handleSendText}>
+              Send Text
+            </button>
+          </div>
+        )}
+        {tab === "clipboard" && (
+          <div className="send-clipboard-area">
+            <div style={{ display: "flex", gap: 8, width: "100%" }}>
+              <button className="btn-connect" disabled={disabled} onClick={handleSendClipboard} style={{ flex: 1 }}>
+                📋 Push
+              </button>
+              <button className="btn-connect" disabled={disabled} onClick={onRequestClipboard} style={{ flex: 1, background: "rgba(30,144,255,0.1)", color: "var(--blue)" }}>
+                📥 Request
+              </button>
+            </div>
+            <p className="hint" style={{ marginTop: 8, textAlign: "center", width: "100%" }}>Push your clipboard or request theirs (requires Trust).</p>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -768,12 +758,20 @@ function TransferRow({ t, onCancel }) {
           {active && t.speed > 0 && (
             <span className="transfer-speed">{formatSpeed(t.speed)}</span>
           )}
-          {t.status === "done" && t.url && t.pendingSave && (
+          {t.status === "done" && t.url && t.pendingSave && (!t.payloadType || t.payloadType === "file") && (
             <a href={t.url} download={t.fileName} className="download-link"
               rel="noopener noreferrer"
               onClick={() => {/* user explicitly clicked save */ }}>
               ↓ Save
             </a>
+          )}
+          {t.status === "done" && t.textData && (
+            <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+              {t.payloadType === "link" && (
+                <a href={t.textData} target="_blank" rel="noopener noreferrer" className="download-link" style={{ alignSelf: "center" }}>↗ Open</a>
+              )}
+              <button className="btn-sm" onClick={() => navigator.clipboard.writeText(t.textData)} title="Copy to clipboard">📋 Copy</button>
+            </div>
           )}
           {active && (
             <button className="btn-cancel" onClick={() => onCancel(t.id)} title="Cancel">✕</button>
@@ -827,6 +825,47 @@ function SetupModal({ onConnect }) {
           onClick={() => onConnect(name.trim() || autoName)}>
           {detecting ? "Detecting…" : "Connect →"}
         </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Receive Mode Modal ───────────────────────────────────────────────────────
+
+function ReceiveModeModal({ myId, deviceInfo, onClose }) {
+  const [copied, setCopied] = useState(false);
+
+  let base = `${window.location.protocol}//${window.location.host}${window.location.pathname}`;
+  if (window.location.hostname === "localhost") {
+    const localIPv4 = deviceInfo?.localIPs?.find(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && ip !== "127.0.0.1" && !ip.startsWith("169.254"));
+    if (localIPv4) {
+      base = `http://${localIPv4}${window.location.port ? ':'+window.location.port : ''}${window.location.pathname}`;
+    }
+  }
+  const receiveUrl = `${base}#receive=${myId}`;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(receiveUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {});
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="feedback-header">
+          <h2>Receive Mode</h2>
+          <button className="feedback-close" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <p className="feedback-sub">Share this link with another device on the same network to send files here directly.</p>
+        <div style={{ background: "var(--bg3)", border: "1px solid var(--border-bright)", borderRadius: "var(--radius)", padding: "12px 14px", wordBreak: "break-all", fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--green)" }}>
+          {receiveUrl}
+        </div>
+        <button className="btn-connect" onClick={handleCopy} style={{ marginTop: 4 }}>
+          {copied ? "✓ Copied!" : "📋 Copy Link"}
+        </button>
+        <p className="hint" style={{ textAlign: "center", width: "100%" }}>Open this URL on the sending device to connect directly.</p>
       </div>
     </div>
   );
@@ -911,6 +950,23 @@ export default function App() {
   const [activePage, setActivePage] = useState("app");
   const [showFeedback, setShowFeedback] = useState(false);
   const [mobileTab, setMobileTab] = useState("peers");
+  const [showReceiveMode, setShowReceiveMode] = useState(false);
+  const [pendingClipboardRequests, setPendingClipboardRequests] = useState([]);
+
+  const [trustedPeers, setTrustedPeers] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem("trustedPeers") || "[]")); }
+    catch { return new Set(); }
+  });
+
+  const toggleTrust = useCallback((peerId) => {
+    setTrustedPeers((prev) => {
+      const next = new Set(prev);
+      if (next.has(peerId)) next.delete(peerId);
+      else next.add(peerId);
+      localStorage.setItem("trustedPeers", JSON.stringify([...next]));
+      return next;
+    });
+  }, []);
 
   // My shared files: { id, name, size, mimeType, file }
   const [myShares, setMySharesState] = useState([]);
@@ -924,12 +980,27 @@ export default function App() {
   const onPeersUpdatedRef = useRef(null); // stable ref to onPeersUpdated
   const myIdRef = useRef(null);
 
+  const trustedPeersRef = useRef(trustedPeers);
+  useEffect(() => { trustedPeersRef.current = trustedPeers; }, [trustedPeers]);
+  const sendPayloadRef = useRef(null);
+
   const handleSignalingMsg = useCallback((msg) => {
     if (msg.type === "peer-list") {
       const filtered = msg.peers.filter((p) => p.id !== myIdRef.current);
       setPeers(filtered);
       // Pre-derive E2E shared keys for any new peers that have a public key
       onPeersUpdatedRef.current?.(filtered);
+      return;
+    } else if (msg.type === "clipboard-request") {
+      if (trustedPeersRef.current.has(msg.from)) {
+        navigator.clipboard.readText().then(text => {
+          if (text) sendPayloadRef.current?.(msg.from, msg.fromName || "Peer", { type: "clipboard", name: "Clipboard", data: text });
+        }).catch(() => {
+          setPendingClipboardRequests(prev => [...prev, msg]);
+        });
+      } else {
+        setPendingClipboardRequests(prev => [...prev, msg]);
+      }
       return;
     }
     webrtcHandlerRef.current?.(msg);
@@ -949,9 +1020,10 @@ export default function App() {
   useEffect(() => { myIdRef.current = myId; }, [myId]);
   useEffect(() => { signalingRef.current = (obj) => send(obj); }, [send]);
 
-  const { handleSignalingMessage, handleBinaryMessage, sendFile, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
+  const { handleSignalingMessage, handleBinaryMessage, sendPayload, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
     useWebRTC(myId, signalingRef, wsRef, myKeyPair);
 
+  useEffect(() => { sendPayloadRef.current = sendPayload; }, [sendPayload]);
   useEffect(() => { webrtcHandlerRef.current = handleSignalingMessage; }, [handleSignalingMessage]);
   useEffect(() => { binaryHandlerRef.current = handleBinaryMessage; }, [handleBinaryMessage]);
   useEffect(() => { onPeersUpdatedRef.current = onPeersUpdated; }, [onPeersUpdated]);
@@ -1015,10 +1087,10 @@ export default function App() {
 
   // ── Push send ─────────────────────────────────────────────────────────────────
 
-  const handlePushFiles = useCallback((files) => {
+  const handlePushPayloads = useCallback((payloads) => {
     if (!selectedPeer) return;
-    for (const file of files) sendFile(selectedPeer.id, selectedPeer.name, file);
-  }, [selectedPeer, sendFile]);
+    for (const payload of payloads) sendPayload(selectedPeer.id, selectedPeer.name, payload);
+  }, [selectedPeer, sendPayload]);
 
   if (!config) {
     return (<><GlobalStyles /><SetupModal onConnect={(name) => setConfig({ name })} /></>);
@@ -1046,6 +1118,7 @@ export default function App() {
         {/* ── Navbar ── */}
         <Navbar activePage={activePage} onNavigate={setActivePage} onOpenFeedback={() => setShowFeedback(true)} />
         {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
+        {showReceiveMode && <ReceiveModeModal myId={myId} deviceInfo={deviceInfo} onClose={() => setShowReceiveMode(false)} />}
         {/* ── Header ── */}
         <header className="header">
           <div className="header-left">
@@ -1057,6 +1130,7 @@ export default function App() {
             <MyDeviceBadge deviceInfo={deviceInfo} myIP={myIP} name={config.name} myFingerprint={myFingerprint} />
           </div>
           <div className="header-right">
+            <button className="btn-sm" onClick={() => setShowReceiveMode(true)}>Receive Mode</button>
             <span className="status-dot" style={{ background: statusColor }} />
             <span className="status-label">{status}</span>
             {status !== "connected" && <button className="btn-sm" onClick={reconnect}>Retry</button>}
@@ -1069,6 +1143,29 @@ export default function App() {
             <p>LanShare requires JavaScript to establish peer-to-peer connections for file transfer. Please enable JavaScript in your browser settings.</p>
           </div>
         </noscript>
+
+        {/* ── Pending Clipboard Requests ── */}
+        {pendingClipboardRequests.length > 0 && (
+          <div style={{ padding: "10px 20px", background: "var(--bg3)", borderBottom: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
+            {pendingClipboardRequests.map((req, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--bg2)", padding: "10px 14px", borderRadius: "var(--radius)", border: "1px solid var(--border-bright)", flexWrap: "wrap", gap: 10 }}>
+                <span style={{ fontSize: 13, color: "var(--text-bright)" }}><strong>{req.fromName || "A peer"}</strong> is requesting your clipboard.</span>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="btn-sm btn-danger" onClick={() => setPendingClipboardRequests(prev => prev.filter(r => r !== req))}>Decline</button>
+                  <button className="btn-get" onClick={async () => {
+                    try {
+                      const text = await navigator.clipboard.readText();
+                      if (text) sendPayloadRef.current?.(req.from, req.fromName || "Peer", { type: "clipboard", name: "Clipboard", data: text });
+                    } catch (e) {
+                      alert("Could not read clipboard. Please ensure permissions are granted.");
+                    }
+                    setPendingClipboardRequests(prev => prev.filter(r => r !== req));
+                  }}>Send Clipboard</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* ── Main 5-column grid ── */}
         <main className="main">
@@ -1090,7 +1187,9 @@ export default function App() {
                 {peers.map((p) => (
                   <PeerCard key={p.id} peer={p}
                     isSelected={selectedPeer?.id === p.id}
-                    onSelect={setSelectedPeer} />
+                    onSelect={setSelectedPeer}
+                    isTrusted={trustedPeers.has(p.id)}
+                    onToggleTrust={toggleTrust} />
                 ))}
               </div>
             )}
@@ -1119,7 +1218,8 @@ export default function App() {
                 )}
               </div>
             </div>
-            <SendPanel selectedPeer={selectedPeer} onFiles={handlePushFiles} status={status} />
+            <SendPanel selectedPeer={selectedPeer} onPayloads={handlePushPayloads} status={status}
+              onRequestClipboard={() => selectedPeer && signalingRef.current({ type: "clipboard-request", to: selectedPeer.id })} />
             <div className="divider" />
             {transfers.length === 0 ? (
               <div className="empty-transfers">
@@ -1250,6 +1350,7 @@ function GlobalStyles() {
       .guide-card-icon { font-size: 28px; flex-shrink: 0; background: var(--bg3); border-radius: 10px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
       .guide-card-title { font-family: var(--font-sans); font-size: 15px; font-weight: 600; color: var(--text-bright); margin-bottom: 6px; line-height: 1.3; }
       .guide-card-meta { display: flex; align-items: center; gap: 8px; }
+      .guide-card-summary { font-size: 13px; color: var(--text); line-height: 1.65; margin-top: 12px; }
       .guide-tag { font-family: var(--font-mono); font-size: 9px; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.5px; }
       .guide-tag-green { background: rgba(0,229,160,0.1); color: var(--green); border: 1px solid rgba(0,229,160,0.25); }
       .guide-tag-blue { background: rgba(30,144,255,0.1); color: var(--blue); border: 1px solid rgba(30,144,255,0.25); }
@@ -1292,6 +1393,9 @@ function GlobalStyles() {
       .btn-remove:hover { border-color: var(--red); color: var(--red); }
       .btn-get { font-family: var(--font-mono); font-size: 11px; padding: 4px 10px; background: rgba(0,229,160,0.1); border: 1px solid rgba(0,229,160,0.3); color: var(--green); border-radius: var(--radius); cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: all 0.15s; }
       .btn-get:hover { background: rgba(0,229,160,0.2); transform: translateY(-1px); }
+      .btn-trust { font-family: var(--font-mono); font-size: 9px; padding: 1px 5px; background: transparent; border: 1px solid var(--border-bright); color: var(--text-dim); border-radius: 3px; cursor: pointer; transition: all 0.15s; white-space: nowrap; }
+      .btn-trust:hover { border-color: var(--purple); color: var(--purple); }
+      .btn-trust.trusted { background: rgba(167,139,250,0.15); border-color: rgba(167,139,250,0.3); color: var(--purple); }
 
       /* Peer panel */
       .peers-panel { }
@@ -1366,6 +1470,18 @@ function GlobalStyles() {
       .drop-icon { font-size: 24px; }
       .drop-text { font-size: 12px; font-weight: 500; text-align: center; }
       .divider { height: 1px; background: var(--border); flex-shrink: 0; }
+
+      /* Send Area Tabs */
+      .send-tabs { display: flex; gap: 8px; margin-bottom: 8px; padding: 0 10px; }
+      .send-tab { flex: 1; padding: 6px 0; background: transparent; border: 1px solid var(--border); color: var(--text-dim); border-radius: var(--radius); font-family: var(--font-mono); font-size: 11px; cursor: pointer; transition: all 0.15s; }
+      .send-tab.active { background: rgba(30,144,255,0.1); color: var(--blue); border-color: rgba(30,144,255,0.3); }
+      .send-tab:hover:not(.active) { background: rgba(255,255,255,0.04); color: var(--text-bright); }
+      .send-tab-content { display: flex; flex-direction: column; gap: 8px; }
+      .send-text-area { padding: 0 10px; display: flex; flex-direction: column; gap: 8px; }
+      .send-textarea { background: var(--bg3); border: 1px solid var(--border-bright); color: var(--text-bright); padding: 10px; border-radius: var(--radius); font-family: var(--font-mono); font-size: 13px; outline: none; transition: border-color 0.15s; resize: vertical; min-height: 80px; width: 100%; }
+      .send-textarea:focus { border-color: var(--blue); }
+      .send-textarea::placeholder { color: var(--text-dim); }
+      .send-clipboard-area { padding: 10px; display: flex; flex-direction: column; align-items: center; }
 
       /* Transfers */
       .transfer-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; -webkit-overflow-scrolling: touch; }

@@ -6,7 +6,7 @@
 
 const http = require("http");
 const { WebSocketServer } = require("ws");
-const { randomUUID } = require("crypto");
+const { randomUUID, createHash } = require("crypto");
 
 const PORT = process.env.PORT || 4000;
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || null; // set to your Vercel URL in prod
@@ -71,11 +71,14 @@ function extractClientIP(req) {
   return (req.socket?.remoteAddress || "").replace(/^::ffff:/, "");
 }
 
-function broadcastPeerList() {
-  const list = Array.from(peers.entries()).map(([id, { meta }]) => ({ id, ...meta }));
+function broadcastPeerList(roomId) {
+  if (!roomId) return;
+  const list = Array.from(peers.entries())
+    .filter(([_, p]) => p.roomId === roomId)
+    .map(([id, { meta }]) => ({ id, ...meta }));
   const msg = JSON.stringify({ type: "peer-list", peers: list });
-  for (const { ws } of peers.values()) {
-    if (ws.readyState === 1) ws.send(msg);
+  for (const { ws, roomId: peerRoomId } of peers.values()) {
+    if (peerRoomId === roomId && ws.readyState === 1) ws.send(msg);
   }
 }
 
@@ -162,8 +165,16 @@ wss.on("connection", (ws, req) => {
           const validPubKey = rawPubKey && /^[A-Za-z0-9+/]{87}=?$/.test(rawPubKey)
             ? rawPubKey : null;
 
+          // Determine roomId
+          let roomId = msg.roomId ? str(msg.roomId, 64) : null;
+          if (!roomId) {
+             roomId = createHash("sha256").update(serverSeenIP).digest("hex").slice(0, 16);
+          }
+          p.roomId = roomId;
+
           p.meta = {
             ...p.meta,
+            v:            typeof msg.v === "number" ? msg.v : 0,
             name:         str(msg.name, MAX_NAME_LENGTH)       || "Unknown",
             userAgent:    str(msg.userAgent, MAX_UA_LENGTH),
             // Accept only plain objects for structured fields; drop anything suspicious
@@ -176,7 +187,7 @@ wss.on("connection", (ws, req) => {
             publicKeyB64: validPubKey,  // ← safe to broadcast (this IS the public key)
           };
         }
-        broadcastPeerList();
+        broadcastPeerList(p?.roomId);
         send(ws, { type: "your-ip", ip: serverSeenIP });
         break;
       }
@@ -195,7 +206,7 @@ wss.on("connection", (ws, req) => {
               mimeType: str(mimeType, 128),
             }));
         }
-        broadcastPeerList();
+        broadcastPeerList(p?.roomId);
         break;
       }
 
@@ -238,8 +249,18 @@ wss.on("connection", (ws, req) => {
     }
   });
 
-  ws.on("close", () => { peers.delete(peerId); broadcastPeerList(); });
-  ws.on("error", () => { peers.delete(peerId); });
+  ws.on("close", () => { 
+    const p = peers.get(peerId);
+    const roomId = p?.roomId;
+    peers.delete(peerId); 
+    if (roomId) broadcastPeerList(roomId); 
+  });
+  ws.on("error", () => { 
+    const p = peers.get(peerId);
+    const roomId = p?.roomId;
+    peers.delete(peerId); 
+    if (roomId) broadcastPeerList(roomId);
+  });
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────────

@@ -100,9 +100,14 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
           ? preferredNameRef.current
           : info.displayName;
 
+        const hashParams = new URLSearchParams(window.location.hash.slice(1));
+        const roomId = hashParams.get("room") || hashParams.get("receive") || null;
+
         // Only update deviceInfo state after registration is sent
         ws.send(JSON.stringify({
           type:         "register",
+          v:            1,
+          roomId:       roomId,
           name:         finalName,
           userAgent:    info.userAgent,
           os:           info.os,

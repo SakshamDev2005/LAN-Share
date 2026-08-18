@@ -10,7 +10,7 @@
  */
 
 const DB_NAME    = "lanshare-v3";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let _db = null;
 
@@ -31,6 +31,11 @@ function openDB() {
       // Store for share metadata stubs
       if (!db.objectStoreNames.contains("shares")) {
         db.createObjectStore("shares", { keyPath: "id" });
+      }
+
+      // Store for persistent device identity (CryptoKey)
+      if (!db.objectStoreNames.contains("identity")) {
+        db.createObjectStore("identity");
       }
     };
 
@@ -151,6 +156,29 @@ export async function loadSharesMeta() {
     const req = t.objectStore("shares").getAll();
     req.onsuccess = () =>
       resolve((req.result || []).map((s) => ({ ...s, offline: true })));
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ─── Identity ─────────────────────────────────────────────────────────────────
+
+export async function saveIdentity(identity) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction("identity", "readwrite");
+    const store = t.objectStore("identity");
+    store.put(identity, "keypair");
+    t.oncomplete = () => resolve();
+    t.onerror = () => reject(t.error);
+  });
+}
+
+export async function loadIdentity() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction("identity", "readonly");
+    const req = t.objectStore("identity").get("keypair");
+    req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }

@@ -96,7 +96,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
 
   /**
    * Called by App whenever the peer list changes.
-   * Pre-derives shared keys so encryption is ready before sendFile is called.
+   * Pre-derives shared keys so encryption is ready before the next transfer.
    */
   const onPeersUpdated = useCallback(async (peers) => {
     for (const peer of peers) {
@@ -242,18 +242,28 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
             }
           }
 
-          const blob = new Blob([finalBuffer], { type: state.meta.mimeType });
-          const url  = URL.createObjectURL(blob);
-          updateTransfer(transferId, { status: "done", progress: 100, url, pendingSave: true, speed: 0 });
-          scheduleAutoClear(transferId);
-          // ── Persist to IndexedDB for offline re-download ──
-          saveReceivedFile({
-            id: transferId,
-            fileName: state.meta.name,
-            mimeType: state.meta.mimeType,
-            blob,
-          }).catch(() => {/* IDB errors are non-fatal */});
-        }
+          if (state.meta.payloadType === "clipboard" || state.meta.payloadType === "text" || state.meta.payloadType === "link") {
+            const text = new TextDecoder().decode(finalBuffer);
+            updateTransfer(transferId, { 
+              status: "done", progress: 100, textData: text, payloadType: state.meta.payloadType, speed: 0 
+            });
+            scheduleAutoClear(transferId);
+          } else {
+            const blob = new Blob([finalBuffer], { type: state.meta.mimeType });
+            const url  = URL.createObjectURL(blob);
+            updateTransfer(transferId, { 
+              status: "done", progress: 100, url, pendingSave: true, speed: 0, payloadType: state.meta.payloadType || "file"
+            });
+            scheduleAutoClear(transferId);
+            // ── Persist to IndexedDB for offline re-download ──
+            saveReceivedFile({
+              id: transferId,
+              fileName: state.meta.name,
+              mimeType: state.meta.mimeType,
+              blob,
+            }).catch(() => {/* IDB errors are non-fatal */});
+          }
+        } // end else (binary chunk)
       }
     };
 
@@ -283,15 +293,25 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     return pc;
   }, [setupDataChannel, signalingRef]);
 
-  // ─── Core file sender ────────────────────────────────────────────────────────
-  const sendFile = useCallback(async (peerId, peerName, file) => {
+  // ─── Core payload sender (Files, Text, Links, Clipboard) ────────────────────────
+  const sendPayload = useCallback(async (peerId, peerName, payload) => {
+    // payload: { type: "file"|"text"|"link"|"clipboard", name: string, data: File|string }
     const transferId = `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const speedTracker = makeSpeedTracker();
 
+    const isFile = payload.type === "file";
+    const fileName = isFile ? payload.data.name : payload.name;
+    
+    // We must encode strings to get the true byte size
+    const stringBytes = !isFile ? new TextEncoder().encode(payload.data) : null;
+    const fileSize = isFile ? payload.data.size : stringBytes.byteLength;
+    const mimeType = isFile ? (payload.data.type || "application/octet-stream") : "text/plain";
+
     addTransfer({
       id: transferId, direction: "outgoing",
-      peerName, fileName: file.name, fileSize: file.size,
+      peerName, fileName, fileSize,
       progress: 0, status: "connecting", url: null, speed: 0,
+      payloadType: payload.type,
       _speedTracker: speedTracker, // store ref for speed UI tick
     });
 
@@ -299,7 +319,11 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     // Reads the whole file into RAM once; all slices are O(1) ArrayBuffer.slice()
     let rawBuffer;
     try {
-      rawBuffer = await file.arrayBuffer();
+      if (isFile) {
+        rawBuffer = await payload.data.arrayBuffer();
+      } else {
+        rawBuffer = stringBytes.buffer;
+      }
     } catch {
       updateTransfer(transferId, { status: "error" });
       scheduleAutoClear(transferId);
@@ -314,7 +338,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
 
     // ── 2. gzip compression ───────────────────────────────────────────────────────────
     const { data: compressedBuffer, compressed } =
-      await maybeCompress(rawBuffer, file.name, file.type || "application/octet-stream");
+      await maybeCompress(rawBuffer, fileName, mimeType);
 
     // ── 3. AES-256-GCM encryption ───────────────────────────────────────────────────
     updateTransfer(transferId, { status: "encrypting" });
@@ -349,9 +373,10 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     // Meta object is the same for every segment; receivers key on transferId
     const meta = {
       type:         "file-meta",
-      name:         file.name,
-      mimeType:     file.type || "application/octet-stream",
-      size:         file.size,          // original (decompressed) size
+      payloadType:  payload.type,
+      name:         fileName,
+      mimeType:     mimeType,
+      size:         fileSize,           // original (decompressed) size
       transferSize: wireSize,           // wire (possibly compressed) size
       compressed,
       encrypted,
@@ -451,11 +476,14 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
         ws:          wsRef.current,
         peerId,
         transferId,
-        fileName:    file.name,
-        mimeType:    file.type || "application/octet-stream",
-        fileSize:    file.size,
+        fileName,
+        mimeType,
+        fileSize,
+        payloadType: payload.type,
         buffer:      wireBuffer,
         compressed,
+        encrypted,
+        ivB64,
         isCancelled: () => cancelledRef.current.has(transferId),
         speedTracker: speedTracker2,
         onProgress: (bytes) => {
@@ -508,19 +536,49 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
       },
       onComplete: async ({ transferId, buffer, meta }) => {
         let finalBuffer = buffer;
-        if (meta.compressed) {
-          try { finalBuffer = await decompress(buffer); } catch {
+
+        // ── Step A: Decrypt (AES-256-GCM) ─────────────────────────────────
+        if (meta.encrypted && meta.ivB64) {
+          const sharedKey = peerKeysRef.current.get(meta.from);
+          if (!sharedKey) {
+            console.error("[Crypto] No shared key for relay peer", meta.from, "— cannot decrypt");
+            updateTransfer(transferId, { status: "error" });
+            scheduleAutoClear(transferId);
+            return;
+          }
+          try {
+            finalBuffer = await decryptBuffer(finalBuffer, meta.ivB64, sharedKey);
+          } catch (e) {
+            console.error("[Crypto] Relay decryption failed (tampered data?)", e);
             updateTransfer(transferId, { status: "error" });
             scheduleAutoClear(transferId);
             return;
           }
         }
-        const blob = new Blob([finalBuffer], { type: meta.mimeType });
-        const url  = URL.createObjectURL(blob);
-        updateTransfer(transferId, { status: "done", progress: 100, url, pendingSave: true, speed: 0 });
-        scheduleAutoClear(transferId);
-        saveReceivedFile({ id: transferId, fileName: meta.fileName, mimeType: meta.mimeType, blob })
-          .catch(() => {});
+
+        // ── Step B: Decompress ─────────────────────────────────────────────
+        if (meta.compressed) {
+          try { finalBuffer = await decompress(finalBuffer); } catch {
+            updateTransfer(transferId, { status: "error" });
+            scheduleAutoClear(transferId);
+            return;
+          }
+        }
+
+        if (meta.payloadType === "clipboard" || meta.payloadType === "text" || meta.payloadType === "link") {
+          const text = new TextDecoder().decode(finalBuffer);
+          updateTransfer(transferId, { 
+            status: "done", progress: 100, textData: text, payloadType: meta.payloadType, speed: 0 
+          });
+          scheduleAutoClear(transferId);
+        } else {
+          const blob = new Blob([finalBuffer], { type: meta.mimeType });
+          const url  = URL.createObjectURL(blob);
+          updateTransfer(transferId, { status: "done", progress: 100, url, pendingSave: true, speed: 0, payloadType: meta.payloadType || "file" });
+          scheduleAutoClear(transferId);
+          saveReceivedFile({ id: transferId, fileName: meta.fileName, mimeType: meta.mimeType, blob })
+            .catch(() => {});
+        }
       },
       onError: (transferId) => {
         updateTransfer(transferId, { status: "error" });
@@ -599,7 +657,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     } else if (type === "file-request") {
       const file = sharedFilesRef.current.get(msg.fileId);
       if (file) {
-        sendFile(from, fromName || "Peer", file);
+        sendPayload(from, fromName || "Peer", { type: "file", data: file });
       } else {
         signalingRef.current?.({ type: "file-not-found", to: from, transferId: msg.transferId });
       }
@@ -610,12 +668,12 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
         scheduleAutoClear(msg.transferId);
       }
     }
-  }, [getOrCreatePC, signalingRef, sendFile, updateTransfer, scheduleAutoClear]);
+  }, [getOrCreatePC, signalingRef, sendPayload, updateTransfer, scheduleAutoClear]);
 
   return {
     handleSignalingMessage,
     handleBinaryMessage,
-    sendFile,
+    sendPayload,
     requestFile,
     cancelTransfer,
     clearFinished,

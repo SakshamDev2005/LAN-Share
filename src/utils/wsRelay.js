@@ -42,8 +42,8 @@ export const RELAY_CHUNK_SIZE = 131_072; // 128 KB — WS is less tolerant of hu
 export function sendViaRelay(opts) {
   const {
     ws, peerId, transferId,
-    fileName, mimeType, fileSize,
-    buffer, compressed,
+    fileName, mimeType, fileSize, payloadType,
+    buffer, compressed, encrypted, ivB64,
     isCancelled, onProgress, onDone, onError, speedTracker,
   } = opts;
 
@@ -63,8 +63,11 @@ export function sendViaRelay(opts) {
     fileName,
     mimeType,
     fileSize,
+    payloadType,
     wireSize:   total,
     compressed,
+    encrypted:  encrypted ?? false,
+    ivB64:      ivB64 ?? null,
     nChunks,
   }));
 
@@ -131,17 +134,18 @@ export function createRelayReceiver({
       const {
         transferId, fileName, mimeType,
         fileSize, wireSize, compressed, nChunks,
-        from, fromName,
+        encrypted, ivB64,
+        from, fromName, payloadType,
       } = msg;
 
       sessions.set(transferId, {
-        meta: { transferId, fileName, mimeType, fileSize, wireSize, compressed, nChunks, from, fromName },
+        meta: { transferId, fileName, mimeType, fileSize, wireSize, compressed, nChunks, encrypted, ivB64, from, fromName, payloadType },
         buf: new Uint8Array(wireSize),
         received: 0,
         pendingChunkMeta: null,
       });
 
-      onMeta?.({ transferId, fileName, mimeType, fileSize, wireSize, compressed, nChunks, from, fromName });
+      onMeta?.({ transferId, fileName, mimeType, fileSize, wireSize, compressed, nChunks, encrypted, ivB64, from, fromName, payloadType });
       return true; // consumed
     }
 

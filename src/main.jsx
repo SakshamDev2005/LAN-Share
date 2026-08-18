@@ -9,7 +9,9 @@ createRoot(document.getElementById("root")).render(
 );
 
 // ─── Service Worker Registration (PWA) ───────────────────────────────────────
-if ("serviceWorker" in navigator) {
+// Skip SW in dev mode — it caches old bundles and causes "invalid hook call"
+// crashes by serving stale Vite chunks. SW only runs in production builds.
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })

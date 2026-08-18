@@ -2,10 +2,25 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  base: "./", // relative paths — works on any host path (GitHub Pages, Vercel, etc.)
+  base: "./",
   plugins: [react()],
+  resolve: {
+    dedupe: ["react", "react-dom"],
+  },
+  optimizeDeps: {
+    include: ["react", "react-dom"],
+    // Prevent Vite from trying to pre-bundle Node-only packages
+    exclude: ["ws"],
+  },
   server: {
-    host: "0.0.0.0", // expose to LAN
+    host: "0.0.0.0",
     port: 5173,
+    hmr: {
+      // Tell the browser to connect HMR WebSocket back to localhost
+      // (fixes "failed to connect to websocket" when host is 0.0.0.0)
+      host: "localhost",
+      port: 5173,
+      protocol: "ws",
+    },
   },
 });
