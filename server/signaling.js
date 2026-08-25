@@ -93,19 +93,25 @@ function route(peerId, targetId, payload) {
   send(target.ws, { ...payload, from: peerId, fromName: senderMeta.name || "Unknown" });
 }
 
-// Simple in-memory rate limiter per peer
-function makeRateLimiter() {
-  let count = 0;
-  let windowStart = Date.now();
-  return function isRateLimited() {
-    const now = Date.now();
-    if (now - windowStart > RATE_LIMIT_WINDOW) {
-      count = 0;
-      windowStart = now;
-    }
-    count++;
-    return count > RATE_LIMIT_MAX;
-  };
+// In-memory rate limiter keyed by client IP (survives reconnections)
+const rateLimiters = new Map(); // IP → { count, windowStart }
+
+function getRateLimiter(ip) {
+  if (rateLimiters.has(ip)) return rateLimiters.get(ip);
+  const limiter = { count: 0, windowStart: Date.now() };
+  rateLimiters.set(ip, limiter);
+  return limiter;
+}
+
+function isRateLimited(ip) {
+  const limiter = getRateLimiter(ip);
+  const now = Date.now();
+  if (now - limiter.windowStart > RATE_LIMIT_WINDOW) {
+    limiter.count = 0;
+    limiter.windowStart = now;
+  }
+  limiter.count++;
+  return limiter.count > RATE_LIMIT_MAX;
 }
 
 // ─── Connection handler ───────────────────────────────────────────────────────
@@ -113,7 +119,7 @@ function makeRateLimiter() {
 wss.on("connection", (ws, req) => {
   const peerId = randomUUID();
   const serverSeenIP = extractClientIP(req);
-  const isRateLimited = makeRateLimiter();
+  // Rate limiter is now keyed by IP, not per-connection — see isRateLimited(ip)
 
   peers.set(peerId, {
     ws,
@@ -137,6 +143,7 @@ wss.on("connection", (ws, req) => {
       if (p?.pendingRelayTo) {
         const target = peers.get(p.pendingRelayTo);
         p.pendingRelayTo = null;
+        if (p._pendingRelayTimer) { clearTimeout(p._pendingRelayTimer); p._pendingRelayTimer = null; }
         if (target && target.ws.readyState === 1) {
           target.ws.send(raw); // forward raw binary
         }
@@ -151,13 +158,14 @@ wss.on("connection", (ws, req) => {
 
     if (typeof msg !== "object" || msg === null) return;
 
+    try {
     switch (msg.type) {
       case "ping":
         send(ws, { type: "pong" });
         break;
 
       case "register": {
-        if (isRateLimited()) return;
+        if (isRateLimited(serverSeenIP)) return;
         const p = peers.get(peerId);
         if (p) {
           // Validate publicKeyB64: P-256 raw key = 65 bytes = 88 base64 chars
@@ -193,13 +201,14 @@ wss.on("connection", (ws, req) => {
       }
 
       case "update-shares": {
-        if (isRateLimited()) return;
+        if (isRateLimited(serverSeenIP)) return;
         const p = peers.get(peerId);
         if (p) {
           const files = Array.isArray(msg.files) ? msg.files : [];
           p.meta.sharedFiles = files
             .slice(0, MAX_SHARED_FILES)
-            .map(({ id, name, size, mimeType }) => ({
+            .filter((f) => f != null && typeof f === "object")
+            .map(({ id, name, size, mimeType } = {}) => ({
               id:       str(id, 64),
               name:     str(name, MAX_FILENAME_LENGTH),
               size:     typeof size === "number" && size >= 0 ? Math.floor(size) : 0,
@@ -220,13 +229,20 @@ wss.on("connection", (ws, req) => {
         }
         break;
 
+      case "clipboard-request":
+        if (isRateLimited(serverSeenIP)) return;
+        if (typeof msg.to === "string" && msg.to.length === 36) {
+          route(peerId, msg.to, msg);
+        }
+        break;
+
       // ── WebSocket relay (fallback when WebRTC P2P fails) ──────────────────
       // relay-meta: JSON header describing a relay transfer
       // relay-chunk: JSON chunk descriptor (followed immediately by a binary frame)
       // relay-cancel: abort signal
       case "relay-meta":
       case "relay-cancel":
-        if (isRateLimited()) return;
+        if (isRateLimited(serverSeenIP)) return;
         if (typeof msg.to === "string" && msg.to.length === 36) {
           route(peerId, msg.to, msg);
         }
@@ -240,12 +256,22 @@ wss.on("connection", (ws, req) => {
           // Set a flag so the NEXT binary frame from this peer is forwarded too
           const p = peers.get(peerId);
           if (p) {
+            // Clear any previous pending relay timer (handles rapid-fire chunk headers)
+            if (p._pendingRelayTimer) clearTimeout(p._pendingRelayTimer);
             p.pendingRelayTo = msg.to;
+            // Safety: auto-clear if no binary frame follows within 5 seconds
+            p._pendingRelayTimer = setTimeout(() => {
+              if (p.pendingRelayTo === msg.to) p.pendingRelayTo = null;
+              p._pendingRelayTimer = null;
+            }, 5000);
           }
         }
         break;
 
       // Silently ignore unknown message types
+    }
+    } catch (err) {
+      console.error(`[WS] Error processing message from ${peerId}:`, err.message);
     }
   });
 

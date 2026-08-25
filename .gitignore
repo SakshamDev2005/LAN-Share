@@ -3,3 +3,5 @@ dist/
 server/public/
 .env
 *.local
+playwright-report/
+test-results/

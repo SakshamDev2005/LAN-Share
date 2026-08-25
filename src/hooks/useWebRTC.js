@@ -42,6 +42,33 @@ const ICE_SERVERS = [
   ]),
 ];
 
+// When VITE_FORCE_RELAY=true, restrict ICE to TURN-only (useful for testing TURN credentials)
+const FORCE_RELAY = import.meta.env?.VITE_FORCE_RELAY === "true";
+
+// ─── Transport classification ─────────────────────────────────────────────────
+/**
+ * Inspect the active candidate-pair stats to determine how the connection
+ * was established: direct LAN, STUN-assisted, TURN-relayed, or unknown.
+ */
+async function classifyTransport(pc) {
+  try {
+    const stats = await pc.getStats();
+    for (const report of stats.values()) {
+      if (report.type === "candidate-pair" && report.state === "succeeded") {
+        const local  = stats.get(report.localCandidateId);
+        const remote = stats.get(report.remoteCandidateId);
+        if (local?.candidateType === "relay" || remote?.candidateType === "relay") return "turn";
+        if (local?.candidateType === "srflx" || remote?.candidateType === "srflx") return "stun";
+        if (local?.candidateType === "prflx" || remote?.candidateType === "prflx") return "stun";
+        return "direct";
+      }
+    }
+  } catch (e) {
+    console.warn("[ICE] classifyTransport failed:", e);
+  }
+  return "unknown";
+}
+
 // Auto-clear completed/errored/cancelled transfers after this many ms
 const AUTO_CLEAR_MS = 60_000;
 
@@ -49,18 +76,19 @@ const AUTO_CLEAR_MS = 60_000;
 const SPEED_TICK_MS = 300;
 
 export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
-  const pcsRef          = useRef(new Map()); // peerId → RTCPeerConnection
+  const pcsRef           = useRef(new Map()); // peerId → RTCPeerConnection
   // Receive state, keyed by base transferId (not channel label) so that all
   // parallel segments share the same pre-allocated Uint8Array.
   // Shape: transferId → {
   //   meta, buf: Uint8Array, received: number, streamsLeft: number,
   //   transferId, speedTracker
   // }
-  const recvStateRef    = useRef(new Map());
-  const sharedFilesRef  = useRef(new Map()); // fileId → File
-  const cancelledRef    = useRef(new Set()); // set of cancelled transferIds
-  const peerKeysRef     = useRef(new Map()); // peerId → AES-256-GCM CryptoKey
-  const myKeyPairRef    = useRef(myKeyPair);  // always current without re-creating callbacks
+  const recvStateRef     = useRef(new Map());
+  const sharedFilesRef   = useRef(new Map()); // fileId → File
+  const cancelledRef     = useRef(new Set()); // set of cancelled transferIds
+  const peerKeysRef      = useRef(new Map()); // peerId → AES-256-GCM CryptoKey
+  const peerTransportRef = useRef(new Map()); // peerId → "direct"|"stun"|"turn"|"relay"|"unknown"
+  const myKeyPairRef     = useRef(myKeyPair);  // always current without re-creating callbacks
   useEffect(() => { myKeyPairRef.current = myKeyPair; }, [myKeyPair]);
 
   const [transfers, setTransfers] = useState([]);
@@ -156,6 +184,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     };
 
     channel.onmessage = async (event) => {
+      try {
       if (typeof event.data === "string") {
         // ── Metadata packet ──────────────────────────────────────────────────
         const meta = JSON.parse(event.data);
@@ -181,6 +210,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
             progress: 0, status: "transferring", url: null, pendingSave: false,
             speed: 0,
             encrypted: meta.encrypted ?? false,
+            _peerId: peerId,
           });
         }
       } else {
@@ -265,6 +295,15 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
           }
         } // end else (binary chunk)
       }
+      } catch (err) {
+        console.error("[WebRTC] Unhandled error in channel.onmessage:", err);
+        const state = recvStateRef.current.get(transferId);
+        if (state) {
+          updateTransfer(transferId, { status: "error" });
+          scheduleAutoClear(transferId);
+          recvStateRef.current.delete(transferId);
+        }
+      }
     };
 
     channel.onerror = () => {
@@ -280,23 +319,97 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
   // ─── RTCPeerConnection factory ───────────────────────────────────────────────
   const getOrCreatePC = useCallback((peerId, peerName) => {
     if (pcsRef.current.has(peerId)) return pcsRef.current.get(peerId);
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+
+    const pc = new RTCPeerConnection({
+      iceServers: ICE_SERVERS,
+      ...(FORCE_RELAY ? { iceTransportPolicy: "relay" } : {}),
+    });
     pcsRef.current.set(peerId, pc);
+
+    // ── ICE gathering timeout: 15s max ────────────────────────────────────────
+    // If the browser hasn't finished gathering candidates within 15s, log a
+    // warning and let the connection proceed with whatever candidates exist.
+    const gatheringTimer = setTimeout(() => {
+      if (pc.iceGatheringState !== "complete") {
+        console.warn(`[ICE] Gathering timeout for peer ${peerId} — proceeding with partial candidates`);
+      }
+    }, 15_000);
+
+    pc.onicegatheringstatechange = () => {
+      if (pc.iceGatheringState === "complete") clearTimeout(gatheringTimer);
+    };
+
+    // ── ICE candidate forwarding ──────────────────────────────────────────────
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) signalingRef.current?.({ type: "ice-candidate", to: peerId, candidate });
     };
+
+    // ── Incoming data channels (receiver side) ────────────────────────────────
     pc.ondatachannel = ({ channel }) => setupDataChannel(channel, peerId, peerName);
-    pc.onconnectionstatechange = () => {
-      if (["failed", "closed", "disconnected"].includes(pc.connectionState))
-        pcsRef.current.delete(peerId);
+
+    // ── ICE connection state: failure recovery + transport classification ─────
+    let iceRestartTimer = null;
+
+    pc.oniceconnectionstatechange = () => {
+      const state = pc.iceConnectionState;
+
+      if (state === "failed") {
+        // Attempt ICE restart first
+        console.warn(`[ICE] Connection failed for peer ${peerId} — attempting restartIce()`);
+        try { pc.restartIce(); } catch (e) { console.warn("[ICE] restartIce() not supported:", e); }
+
+        // If still failed after 10s, clean up and fall back to WS relay
+        iceRestartTimer = setTimeout(() => {
+          if (pc.iceConnectionState === "failed") {
+            console.warn(`[ICE] Recovery timed out for peer ${peerId} — falling back to WS relay`);
+            pcsRef.current.delete(peerId);
+            clearTimeout(gatheringTimer);
+            pc.close();
+
+            // Mark any in-progress transfers for this peer as errored
+            setTransfers((prev) =>
+              prev.map((t) => {
+                if (
+                  t.peerName === peerName &&
+                  (t.status === "transferring" || t.status === "connecting")
+                ) {
+                  scheduleAutoClear(t.id);
+                  return { ...t, status: "error" };
+                }
+                return t;
+              })
+            );
+          }
+        }, 10_000);
+      }
+
+      if (state === "connected" || state === "completed") {
+        // Clear any pending restart timer — connection recovered
+        if (iceRestartTimer) { clearTimeout(iceRestartTimer); iceRestartTimer = null; }
+
+        // Classify the transport type and cache it
+        classifyTransport(pc).then((type) => {
+          peerTransportRef.current.set(peerId, type);
+          console.info(`[ICE] Transport for peer ${peerId}: ${type}`);
+        });
+      }
     };
+
+    pc.onconnectionstatechange = () => {
+      if (["failed", "closed", "disconnected"].includes(pc.connectionState)) {
+        pcsRef.current.delete(peerId);
+        clearTimeout(gatheringTimer);
+        if (iceRestartTimer) clearTimeout(iceRestartTimer);
+      }
+    };
+
     return pc;
-  }, [setupDataChannel, signalingRef]);
+  }, [setupDataChannel, signalingRef, scheduleAutoClear]);
 
   // ─── Core payload sender (Files, Text, Links, Clipboard) ────────────────────────
-  const sendPayload = useCallback(async (peerId, peerName, payload) => {
+  const sendPayload = useCallback(async (peerId, peerName, payload, existingTransferId) => {
     // payload: { type: "file"|"text"|"link"|"clipboard", name: string, data: File|string }
-    const transferId = `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const transferId = existingTransferId || `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const speedTracker = makeSpeedTracker();
 
     const isFile = payload.type === "file";
@@ -307,13 +420,25 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     const fileSize = isFile ? payload.data.size : stringBytes.byteLength;
     const mimeType = isFile ? (payload.data.type || "application/octet-stream") : "text/plain";
 
-    addTransfer({
-      id: transferId, direction: "outgoing",
-      peerName, fileName, fileSize,
-      progress: 0, status: "connecting", url: null, speed: 0,
-      payloadType: payload.type,
-      _speedTracker: speedTracker, // store ref for speed UI tick
-    });
+    if (!existingTransferId) {
+      addTransfer({
+        id: transferId, direction: "outgoing",
+        peerName, fileName, fileSize,
+        progress: 0, status: "connecting", url: null, speed: 0,
+        payloadType: payload.type,
+        transport: peerTransportRef.current.get(peerId) ?? "unknown",
+        _speedTracker: speedTracker, // store ref for speed UI tick
+        _peerId: peerId,
+      });
+    } else {
+      // Reusing an existing transfer entry (e.g. file-request flow):
+      // update it with outgoing metadata so cancellation can find the peer
+      updateTransfer(transferId, {
+        status: "connecting",
+        _speedTracker: speedTracker,
+        _peerId: peerId,
+      });
+    }
 
     // ── 1. Full file read-ahead (opt 5) ─────────────────────────────────────
     // Reads the whole file into RAM once; all slices are O(1) ArrayBuffer.slice()
@@ -389,7 +514,10 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     let doneStreams  = 0;
     let errored      = false;
 
-    updateTransfer(transferId, { status: "transferring" });
+    updateTransfer(transferId, {
+      status: "transferring",
+      transport: peerTransportRef.current.get(peerId) ?? "unknown",
+    });
 
     // Open N channels in parallel
     const channelPromises = Array.from({ length: nStreams }, (_, i) => {
@@ -529,6 +657,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
           pendingSave: false,
           speed: 0,
           transport: "relay",
+          _peerId: from,
         });
       },
       onChunk: ({ transferId, total, data: _data }) => {
@@ -598,7 +727,19 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     cancelledRef.current.add(transferId);
     updateTransfer(transferId, { status: "cancelled" });
     scheduleAutoClear(transferId);
-  }, [updateTransfer, scheduleAutoClear]);
+
+    // Notify the remote peer about the cancellation
+    setTransfers((prev) => {
+      const t = prev.find((x) => x.id === transferId);
+      if (t && t._peerId) {
+        signalingRef.current?.({ type: "relay-cancel", to: t._peerId, transferId });
+      }
+      return prev; // no mutation needed
+    });
+
+    // Clean up receive state if we were receiving
+    recvStateRef.current.delete(transferId);
+  }, [updateTransfer, scheduleAutoClear, signalingRef]);
 
   // ─── Clear finished transfers ────────────────────────────────────────────────
   const clearFinished = useCallback(() => {
@@ -657,9 +798,17 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     } else if (type === "file-request") {
       const file = sharedFilesRef.current.get(msg.fileId);
       if (file) {
-        sendPayload(from, fromName || "Peer", { type: "file", data: file });
+        sendPayload(from, fromName || "Peer", { type: "file", data: file }, msg.transferId);
       } else {
         signalingRef.current?.({ type: "file-not-found", to: from, transferId: msg.transferId });
+      }
+
+    } else if (type === "relay-cancel") {
+      if (msg.transferId) {
+        cancelledRef.current.add(msg.transferId);
+        updateTransfer(msg.transferId, { status: "cancelled" });
+        scheduleAutoClear(msg.transferId);
+        recvStateRef.current.delete(msg.transferId);
       }
 
     } else if (type === "file-not-found") {

@@ -261,27 +261,23 @@ function FeedbackModal({ onClose }) {
     e.preventDefault();
     setSending(true);
 
-    const encode = (data) => {
-      return Object.keys(data)
-        .map((key) => encodeURIComponent(key) + "=" + encodeURIComponent(data[key]))
-        .join("&");
-    };
-
-    fetch("/", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: encode({ "form-name": "feedback", ...formData }),
-    })
-      .then(() => {
-        setSending(false);
-        setSubmitted(true);
-      })
-      .catch((error) => {
-        console.error("Feedback submission error:", error);
-        setSending(false);
-        alert("Failed to send feedback. Please try again.");
-      });
+    // Build a mailto link as a reliable cross-platform fallback.
+    // A server-side handler (Vercel Function, Formspree, etc.) can replace this.
+    try {
+      const subject = encodeURIComponent(`[LanShare ${formData.type}] from ${formData.name}`);
+      const body = encodeURIComponent(
+        `Name: ${formData.name}\nEmail: ${formData.email || "N/A"}\nType: ${formData.type}\n\n${formData.message}`
+      );
+      window.open(`mailto:sakshamdev2005@gmail.com?subject=${subject}&body=${body}`, "_blank");
+      setSending(false);
+      setSubmitted(true);
+    } catch (error) {
+      console.error("Feedback submission error:", error);
+      setSending(false);
+      alert("Failed to open your email client. You can reach us on GitHub Issues instead.");
+    }
   };
+
 
   if (submitted) {
     return (
@@ -306,7 +302,7 @@ function FeedbackModal({ onClose }) {
           <button className="feedback-close" onClick={onClose} aria-label="Close"><CloseIcon /></button>
         </div>
         <p className="feedback-sub">Help us improve LanShare! Report bugs, suggest features, or share your thoughts.</p>
-        <form onSubmit={handleSubmit} className="feedback-form" netlify>
+        <form onSubmit={handleSubmit} className="feedback-form">
           <div className="feedback-row">
             <div className="field">
               <label>Name</label>
@@ -621,10 +617,18 @@ function SendPanel({ selectedPeer, onPayloads, status, onRequestClipboard }) {
     if (disabled) return;
     try {
       const text = await navigator.clipboard.readText();
-      if (text) onPayloads([{ type: "clipboard", name: "Clipboard", data: text }]);
+      if (!text) {
+        alert("Your clipboard is empty or doesn't contain text.");
+        return;
+      }
+      onPayloads([{ type: "clipboard", name: "Clipboard", data: text }]);
     } catch (e) {
       console.error("Clipboard read failed", e);
-      alert("Please grant clipboard permissions to use this feature.");
+      if (e.name === "NotAllowedError") {
+        alert("Please grant clipboard permissions to use this feature.");
+      } else {
+        alert("Could not read clipboard. It may not contain text, or permissions were denied.");
+      }
     }
   };
 
@@ -754,6 +758,13 @@ function TransferRow({ t, onCancel }) {
           </span>
           {t.encrypted && (
             <span className="transfer-lock" title="End-to-end encrypted (AES-256-GCM)">🔒</span>
+          )}
+          {t.transport && t.transport !== "unknown" && (
+            <span className={`badge-transport badge-transport-${t.transport}`} title={`Connection: ${t.transport}`}>
+              {t.transport === "direct" ? "P2P" :
+               t.transport === "stun"   ? "STUN" :
+               t.transport === "turn"   ? "TURN" : "Relay"}
+            </span>
           )}
           {active && t.speed > 0 && (
             <span className="transfer-speed">{formatSpeed(t.speed)}</span>
@@ -1509,6 +1520,11 @@ function GlobalStyles() {
       .transfer-status.error { background: rgba(255,76,76,0.15); color: var(--red); }
       .transfer-status.cancelled { background: rgba(90,122,150,0.15); color: var(--text-dim); }
       .transfer-lock { font-size: 10px; opacity: 0.7; }
+      .badge-transport { font-family: var(--font-mono); font-size: 9px; padding: 1px 5px; border-radius: 3px; }
+      .badge-transport-direct { background: rgba(0,229,160,0.12); color: var(--green); border: 1px solid rgba(0,229,160,0.3); }
+      .badge-transport-stun   { background: rgba(30,144,255,0.12); color: var(--blue); border: 1px solid rgba(30,144,255,0.3); }
+      .badge-transport-turn   { background: rgba(245,166,35,0.12); color: var(--amber); border: 1px solid rgba(245,166,35,0.3); }
+      .badge-transport-relay  { background: rgba(167,139,250,0.12); color: var(--purple); border: 1px solid rgba(167,139,250,0.3); }
       .fingerprint-badge { font-family: var(--font-mono); font-size: 9px; color: #a855f7; background: rgba(168,85,247,0.1); padding: 2px 6px; border-radius: 4px; cursor: help; white-space: nowrap; margin-left: 6px; }
       .footer-fp { color: #a855f7; cursor: help; font-family: var(--font-mono); }
       .btn-cancel { margin-left: auto; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255,76,76,0.3); background: transparent; color: var(--red); cursor: pointer; font-size: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s; opacity: 0.7; }
