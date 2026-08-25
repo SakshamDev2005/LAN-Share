@@ -5,3 +5,4 @@ server/public/
 *.local
 playwright-report/
 test-results/
+.kiro/
