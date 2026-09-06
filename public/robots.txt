@@ -3,4 +3,4 @@ User-agent: *
 Allow: /
 Disallow:
 
-Sitemap: https://lanshare.vercel.app/sitemap.xml
+Sitemap: https://lanshare.netlify.app/sitemap.xml

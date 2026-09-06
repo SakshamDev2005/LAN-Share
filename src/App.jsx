@@ -1102,16 +1102,16 @@ export default function App() {
     const description = document.querySelector('meta[name="description"]');
     const canonical = document.querySelector('link[rel="canonical"]');
     if (description) description.content = pageMeta.description;
-    if (canonical) canonical.href = `https://lanshare.vercel.app${pageMeta.path}`;
+    if (canonical) canonical.href = `https://lanshare.netlify.app${pageMeta.path}`;
 
     const setMeta = (selector, content) => {
       const element = document.querySelector(selector);
       if (element) element.setAttribute("content", content);
     };
-    setMeta('meta[property="og:url"]', `https://lanshare.vercel.app${pageMeta.path}`);
+    setMeta('meta[property="og:url"]', `https://lanshare.netlify.app${pageMeta.path}`);
     setMeta('meta[property="og:title"]', pageMeta.title);
     setMeta('meta[property="og:description"]', pageMeta.description);
-    setMeta('meta[name="twitter:url"]', `https://lanshare.vercel.app${pageMeta.path}`);
+    setMeta('meta[name="twitter:url"]', `https://lanshare.netlify.app${pageMeta.path}`);
     setMeta('meta[name="twitter:title"]', pageMeta.title);
     setMeta('meta[name="twitter:description"]', pageMeta.description);
 
@@ -1121,9 +1121,9 @@ export default function App() {
         "@context": "https://schema.org",
         "@type": "WebPage",
         name: pageMeta.name,
-        url: `https://lanshare.vercel.app${pageMeta.path}`,
+        url: `https://lanshare.netlify.app${pageMeta.path}`,
         description: pageMeta.description,
-        isPartOf: { "@type": "WebSite", name: "LanShare", url: "https://lanshare.vercel.app/" },
+        isPartOf: { "@type": "WebSite", name: "LanShare", url: "https://lanshare.netlify.app/" },
         author: { "@type": "Person", name: "Saksham (SyberVerse)", url: "https://github.com/SakshamDev2005" },
       }, null, 2);
     }

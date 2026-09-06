@@ -9,7 +9,7 @@
  * Cache versioning: bump CACHE_VERSION on each deploy to purge stale assets.
  */
 
-const CACHE_VERSION = "lanshare-v3-3";
+const CACHE_VERSION = "lanshare-v4-0";
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 
 // Derive the base path from where the SW itself is served.
@@ -66,8 +66,9 @@ self.addEventListener("fetch", (event) => {
   // Never intercept WebSocket upgrade requests
   if (request.headers.get("upgrade") === "websocket") return;
 
-  // Strategy: stale-while-revalidate for JS/CSS assets (Vite hashed bundles),
-  //            cache-first for everything else (HTML shell, icons, manifest)
+  // Strategy: stale-while-revalidate for hashed JS/CSS assets,
+  //            network-first for HTML/navigation so deploys cannot serve an
+  //            old shell that points at missing or incompatible bundles.
   const isAsset = url.pathname.startsWith(`${BASE}assets/`) ||
                   url.pathname.endsWith(".js") ||
                   url.pathname.endsWith(".css") ||
@@ -88,7 +89,30 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for shell/navigation: serve offline shell when network is down
+  const isDocument = request.mode === "navigate" ||
+                     request.destination === "document" ||
+                     url.pathname.endsWith(".html");
+
+  if (isDocument) {
+    event.respondWith(
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        try {
+          const response = await fetch(request, { cache: "no-store" });
+          if (response.ok) cache.put(request, response.clone());
+          return response;
+        } catch {
+          const shell = await cache.match(request) || await cache.match(BASE) || await cache.match(`${BASE}index.html`);
+          return shell || new Response("Offline - LanShare is not available right now.", {
+            status: 503,
+            headers: { "Content-Type": "text/plain" },
+          });
+        }
+      })
+    );
+    return;
+  }
+
+  // Cache-first for non-document shell assets, with a network fallback.
   event.respondWith(
     caches.open(STATIC_CACHE).then(async (cache) => {
       const cached = await cache.match(request);

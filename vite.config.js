@@ -15,11 +15,11 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5173,
+    strictPort: true,
     hmr: {
       // Tell the browser to connect HMR WebSocket back to localhost
       // (fixes "failed to connect to websocket" when host is 0.0.0.0)
       host: "localhost",
-      port: 5173,
       protocol: "ws",
     },
   },

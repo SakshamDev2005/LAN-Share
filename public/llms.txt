@@ -16,6 +16,6 @@ LanShare uses WebRTC data channels to transfer files directly between browsers. 
 
 ## Links
 
-- Website: https://lanshare.vercel.app/
-- Peer chat: https://lanshare.vercel.app/chat
+- Website: https://lanshare.netlify.app/
+- Peer chat: https://lanshare.netlify.app/chat
 - Source: https://github.com/SakshamDev2005/Lanshare
