@@ -1,0 +1,21 @@
+# LanShare
+
+> Private peer-to-peer file sharing and chat between devices on the same local network.
+
+LanShare uses WebRTC data channels to transfer files directly between browsers. Files do not upload to cloud storage, and no account is required.
+
+## Features
+
+- Local-network peer discovery
+- Direct WebRTC file sharing
+- Multi-file transfers with progress tracking
+- Session-only peer chat
+- End-to-end encryption when peer keys are available
+- Offline received-file storage in the browser
+- WebSocket relay fallback when direct WebRTC connectivity is unavailable
+
+## Links
+
+- Website: https://lanshare.vercel.app/
+- Peer chat: https://lanshare.vercel.app/chat
+- Source: https://github.com/SakshamDev2005/Lanshare

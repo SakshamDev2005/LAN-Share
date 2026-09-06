@@ -29,14 +29,14 @@ async function waitForMutualDiscovery(pageA, nameA, pageB, nameB) {
 
 test.describe('LanShare E2E Tests', () => {
   test('Device discovery, text transfer, and file transfer', async ({ browser }) => {
-    const { context: ctxA, page: pageA } = await connectPeer(browser, 'Peer A');
-    const { context: ctxB, page: pageB } = await connectPeer(browser, 'Peer B');
+    const { context: ctxA, page: pageA } = await connectPeer(browser, 'PeerA');
+    const { context: ctxB, page: pageB } = await connectPeer(browser, 'PeerB');
 
-    // Both peers must see each other (same IP → same IP-hash room by default)
-    await waitForMutualDiscovery(pageA, 'Peer A', pageB, 'Peer B');
+    // Both peers must see each other (same IP -> same IP-hash room by default)
+    await waitForMutualDiscovery(pageA, 'PeerA', pageB, 'PeerB');
 
     // ── Send text A → B ────────────────────────────────────────────────────
-    await pageA.locator('.peer-card', { hasText: 'Peer B' }).click();
+    await pageA.locator('.peer-card', { hasText: 'PeerB' }).click();
     await pageA.click('button:has-text("💬 Text")');
     await pageA.fill('textarea[placeholder*="Type a message"]', 'Hello from Peer A!');
     await pageA.click('button:has-text("Send Text")');
@@ -75,13 +75,13 @@ test.describe('LanShare E2E Tests', () => {
   // ─── Test 2: Multi-file transfer (both files arrive successfully) ───────────
 
   test('Multi-file transfer — all files arrive at 100% done', async ({ browser }) => {
-    const { context: ctxA, page: pageA } = await connectPeer(browser, 'Multi A');
-    const { context: ctxB, page: pageB } = await connectPeer(browser, 'Multi B');
+    const { context: ctxA, page: pageA } = await connectPeer(browser, 'MultiA');
+    const { context: ctxB, page: pageB } = await connectPeer(browser, 'MultiB');
 
-    await waitForMutualDiscovery(pageA, 'Multi A', pageB, 'Multi B');
+    await waitForMutualDiscovery(pageA, 'MultiA', pageB, 'MultiB');
 
     // Select target peer on sender side
-    await pageA.locator('.peer-card', { hasText: 'Multi B' }).click();
+    await pageA.locator('.peer-card', { hasText: 'MultiB' }).click();
     await pageA.click('button:has-text("📁 Files")');
 
     // Send two files simultaneously via the file chooser (multiple: true)

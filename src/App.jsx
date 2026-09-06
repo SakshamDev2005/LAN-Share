@@ -156,6 +156,7 @@ function Navbar({ activePage, onNavigate, onOpenFeedback }) {
 
   const navItems = [
     { id: "app", label: "Transfer", emoji: "⚡" },
+    { id: "chat", label: "Chat", emoji: "💬" },
     { id: "guide", label: "Guide", icon: <BookIcon /> },
   ];
 
@@ -740,6 +741,44 @@ function ChatPanel({ selectedPeer, status, messages, onSend }) {
   );
 }
 
+function ChatPage({ peers, selectedPeer, onSelectPeer, trustedPeers, onToggleTrust, status, messages, onSend, onBack }) {
+  return (
+    <div className="chat-page">
+      <div className="chat-page-intro">
+        <button className="btn-sm" onClick={onBack}>← Transfer</button>
+        <div>
+          <h1>Private Peer Chat</h1>
+          <p>Talk directly with a connected LanShare peer. Messages stay in this session and are not saved as chat logs.</p>
+        </div>
+      </div>
+      <main className="chat-page-main">
+        <section className="panel chat-peer-picker" aria-label="Choose a peer to chat with">
+          <div className="panel-header">
+            <span className="panel-title">PEERS</span>
+            <span className="peer-count">{peers.length}</span>
+          </div>
+          {peers.length === 0 ? (
+            <div className="empty-peers"><div className="pulse-ring" /><p>Scanning for peers...</p></div>
+          ) : (
+            <div className="peer-list">
+              {peers.map((peer) => (
+                <PeerCard key={peer.id} peer={peer}
+                  isSelected={selectedPeer?.id === peer.id}
+                  onSelect={onSelectPeer}
+                  isTrusted={trustedPeers.has(peer.id)}
+                  onToggleTrust={onToggleTrust} />
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="panel chat-page-conversation">
+          <ChatPanel selectedPeer={selectedPeer} status={status} messages={messages} onSend={onSend} />
+        </section>
+      </main>
+    </div>
+  );
+}
+
 // ─── Transfers Panel ─────────────────────────────────────────────────────────
 
 function TransfersPanel({ transfers }) {
@@ -844,12 +883,28 @@ function resolveSignalingUrl() {
 
 const SIGNALING_URL = resolveSignalingUrl();
 
+const MAX_DISPLAY_NAME_LENGTH = 20;
+
+function normalizeDisplayName(value) {
+  return value.replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, "").trim();
+}
+
+function getDisplayNameError(value) {
+  const name = normalizeDisplayName(value);
+  if (!name) return "Enter a display name or use the detected device name.";
+  if (name.length < 2) return "Use at least 2 characters with no spaces.";
+  if (name.length > MAX_DISPLAY_NAME_LENGTH) return `Keep your name under ${MAX_DISPLAY_NAME_LENGTH} characters.`;
+  return "";
+}
+
 // ─── Setup Modal ──────────────────────────────────────────────────────────────
 
 function SetupModal({ onConnect }) {
   const [name, setName] = useState("");
   const [detecting, setDetecting] = useState(true);
   const [autoName, setAutoName] = useState("");
+  const normalizedName = normalizeDisplayName(name || autoName);
+  const nameError = getDisplayNameError(name ? name : autoName);
 
   useEffect(() => {
     collectDeviceInfo().then((info) => { setAutoName(info.displayName); setDetecting(false); });
@@ -862,12 +917,17 @@ function SetupModal({ onConnect }) {
         <p id="setup-desc" className="modal-sub">P2P file sharing over your local network</p>
         <div className="field">
           <label>Your Display Name</label>
-          <input value={name} onChange={(e) => setName(e.target.value)}
-            placeholder={detecting ? "Detecting device…" : autoName} maxLength={48} />
+          <input value={name} onChange={(e) => setName(normalizeDisplayName(e.target.value))}
+            onBlur={() => setName(normalizeDisplayName(name))}
+            placeholder={detecting ? "Detecting device…" : autoName} maxLength={MAX_DISPLAY_NAME_LENGTH}
+            aria-invalid={Boolean(name && nameError)} aria-describedby="display-name-hint" />
           {autoName && !name && <span className="field-hint">Auto-detected: <strong>{autoName}</strong></span>}
+          <span id="display-name-hint" className={`field-hint ${nameError && name ? "field-error" : ""}`}>
+            {nameError && name ? nameError : `2–${MAX_DISPLAY_NAME_LENGTH} characters; spaces are removed.`}
+          </span>
         </div>
-        <button className="btn-connect" disabled={detecting && !autoName}
-          onClick={() => onConnect(name.trim() || autoName)}>
+        <button className="btn-connect" disabled={detecting || Boolean(nameError)}
+          onClick={() => onConnect(normalizedName)}>
           {detecting ? "Detecting…" : "Connect →"}
         </button>
       </div>
@@ -992,14 +1052,82 @@ export default function App() {
   const [config, setConfig] = useState(null);
   const [peers, setPeers] = useState([]);
   const [selectedPeer, setSelectedPeer] = useState(null);
-  const [activePage, setActivePage] = useState("app");
+  const [activePage, setActivePage] = useState(() => {
+    const path = window.location.pathname.replace(/\/$/, "");
+    return path === "/chat" || path === "/guide" ? path.slice(1) : "app";
+  });
   const [showFeedback, setShowFeedback] = useState(false);
-  const [showChat, setShowChat] = useState(false);
   const [mobileTab, setMobileTab] = useState("peers");
   const [showReceiveMode, setShowReceiveMode] = useState(false);
   const [pendingClipboardRequests, setPendingClipboardRequests] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const chatMessageIdsRef = useRef(new Set());
+
+  const navigatePage = useCallback((page) => {
+    setActivePage(page);
+    window.history.pushState({}, "", page === "app" ? "/" : `/${page}`);
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname.replace(/\/$/, "");
+      setActivePage(path === "/chat" || path === "/guide" ? path.slice(1) : "app");
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    const pageMeta = activePage === "chat"
+      ? {
+        title: "LanShare Chat | Private Local Network Peer Chat",
+        description: "Private peer-to-peer chat between connected devices on the same local network. LanShare chat is browser-based, encrypted, and session-only.",
+        path: "/chat",
+        name: "LanShare Private Peer Chat",
+      }
+      : activePage === "guide"
+        ? {
+          title: "LanShare Guide | P2P File Sharing and Local Network Chat",
+          description: "Learn how LanShare shares files and messages directly between browsers with WebRTC, without cloud uploads or accounts.",
+          path: "/guide",
+          name: "LanShare Feature Guide",
+        }
+        : {
+          title: "LanShare | Private P2P File Sharing & Chat on Your Local Network",
+          description: "LanShare is a private peer-to-peer file sharing and chat tool for devices on the same Wi-Fi network. Send files directly in your browser with WebRTC — no cloud upload, account, or sign-up.",
+          path: "/",
+          name: "LanShare Private P2P File Sharing",
+        };
+    document.title = pageMeta.title;
+    const description = document.querySelector('meta[name="description"]');
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (description) description.content = pageMeta.description;
+    if (canonical) canonical.href = `https://lanshare.vercel.app${pageMeta.path}`;
+
+    const setMeta = (selector, content) => {
+      const element = document.querySelector(selector);
+      if (element) element.setAttribute("content", content);
+    };
+    setMeta('meta[property="og:url"]', `https://lanshare.vercel.app${pageMeta.path}`);
+    setMeta('meta[property="og:title"]', pageMeta.title);
+    setMeta('meta[property="og:description"]', pageMeta.description);
+    setMeta('meta[name="twitter:url"]', `https://lanshare.vercel.app${pageMeta.path}`);
+    setMeta('meta[name="twitter:title"]', pageMeta.title);
+    setMeta('meta[name="twitter:description"]', pageMeta.description);
+
+    const pageSchema = document.getElementById("page-schema");
+    if (pageSchema) {
+      pageSchema.textContent = JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        name: pageMeta.name,
+        url: `https://lanshare.vercel.app${pageMeta.path}`,
+        description: pageMeta.description,
+        isPartOf: { "@type": "WebSite", name: "LanShare", url: "https://lanshare.vercel.app/" },
+        author: { "@type": "Person", name: "Saksham (SyberVerse)", url: "https://github.com/SakshamDev2005" },
+      }, null, 2);
+    }
+  }, [activePage]);
 
   const [trustedPeers, setTrustedPeers] = useState(() => {
     try { return new Set(JSON.parse(localStorage.getItem("trustedPeers") || "[]")); }
@@ -1185,8 +1313,23 @@ export default function App() {
       <>
         <GlobalStyles />
         <div className="app">
-          <Navbar activePage={activePage} onNavigate={setActivePage} onOpenFeedback={() => setShowFeedback(true)} />
-          <GuidePage onBack={() => setActivePage("app")} />
+          <Navbar activePage={activePage} onNavigate={navigatePage} onOpenFeedback={() => setShowFeedback(true)} />
+          <GuidePage onBack={() => navigatePage("app")} />
+          {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
+        </div>
+      </>
+    );
+  }
+
+  if (activePage === "chat") {
+    return (
+      <>
+        <GlobalStyles />
+        <div className="app">
+          <Navbar activePage={activePage} onNavigate={navigatePage} onOpenFeedback={() => setShowFeedback(true)} />
+          <ChatPage peers={peers} selectedPeer={selectedPeer} onSelectPeer={setSelectedPeer}
+            trustedPeers={trustedPeers} onToggleTrust={toggleTrust} status={status}
+            messages={chatMessages} onSend={handleChatSend} onBack={() => navigatePage("app")} />
           {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
         </div>
       </>
@@ -1200,7 +1343,7 @@ export default function App() {
       <GlobalStyles />
       <div className="app">
         {/* ── Navbar ── */}
-        <Navbar activePage={activePage} onNavigate={setActivePage} onOpenFeedback={() => setShowFeedback(true)} />
+        <Navbar activePage={activePage} onNavigate={navigatePage} onOpenFeedback={() => setShowFeedback(true)} />
         {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
         {showReceiveMode && <ReceiveModeModal myId={myId} deviceInfo={deviceInfo} onClose={() => setShowReceiveMode(false)} />}
         {/* ── Header ── */}
@@ -1296,35 +1439,26 @@ export default function App() {
           {/* Col 3: Browse Network */}
           <BrowsePanel peers={peers} myId={myId} onRequest={requestFile} className={mobileTab === 'browse' ? 'mobile-active' : ''} />
 
-          {/* Col 4: Push send + Transfers */}
+          {/* Col 4: Share send + Transfers */}
           <section className={`panel right-panel ${mobileTab === 'transfers' ? 'mobile-active' : ''}`}>
             <div className="panel-header">
-              <span className="panel-title">{showChat ? "CHAT" : "SHARE & TRANSFERS"}</span>
+              <span className="panel-title">SHARE & TRANSFERS</span>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <button className="btn-sm" onClick={() => setShowChat((open) => !open)} aria-pressed={showChat}>
-                  {showChat ? "Share" : "Chat"}
-                </button>
                 <span className="peer-count">{shareTransfers.length}</span>
                 {shareTransfers.some((t) => ["done", "error", "cancelled"].includes(t.status)) && (
                   <button className="btn-sm" onClick={clearFinished}>Clear done</button>
                 )}
               </div>
             </div>
-            {showChat ? (
-              <ChatPanel selectedPeer={selectedPeer} status={status} messages={chatMessages} onSend={handleChatSend} />
+            <SendPanel selectedPeer={selectedPeer} onPayloads={handlePushPayloads} status={status}
+              onRequestClipboard={() => selectedPeer && signalingRef.current({ type: "clipboard-request", to: selectedPeer.id })} />
+            <div className="divider" />
+            {shareTransfers.length === 0 ? (
+              <div className="empty-transfers"><p>No transfers yet</p></div>
             ) : (
-              <>
-                <SendPanel selectedPeer={selectedPeer} onPayloads={handlePushPayloads} status={status}
-                  onRequestClipboard={() => selectedPeer && signalingRef.current({ type: "clipboard-request", to: selectedPeer.id })} />
-                <div className="divider" />
-                {shareTransfers.length === 0 ? (
-                  <div className="empty-transfers"><p>No transfers yet</p></div>
-                ) : (
-                  <div className="transfer-list">
-                    {shareTransfers.map((t) => <TransferRow key={t.id} t={t} onCancel={cancelTransfer} />)}
-                  </div>
-                )}
-              </>
+              <div className="transfer-list">
+                {shareTransfers.map((t) => <TransferRow key={t.id} t={t} onCancel={cancelTransfer} />)}
+              </div>
             )}
           </section>
 
@@ -1591,6 +1725,13 @@ function GlobalStyles() {
       .chat-input:focus { border-color: var(--green); }
       .chat-input::placeholder { color: var(--text-dim); }
       .chat-send { flex-shrink: 0; }
+      .chat-page { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 20px 20px; gap: 16px; overflow: hidden; }
+      .chat-page-intro { display: flex; align-items: flex-start; gap: 14px; max-width: 1080px; width: 100%; margin: 0 auto; }
+      .chat-page-intro h1 { margin: 0; color: var(--text-bright); font-size: 22px; }
+      .chat-page-intro p { margin: 4px 0 0; color: var(--text-dim); font-size: 12px; }
+      .chat-page-main { flex: 1; min-height: 0; width: 100%; max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 12px; }
+      .chat-peer-picker, .chat-page-conversation { min-height: 0; }
+      .chat-page-conversation { display: flex; }
 
       /* Transfers */
       .transfer-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; -webkit-overflow-scrolling: touch; }
@@ -1649,6 +1790,7 @@ function GlobalStyles() {
       .field-hint { font-size: 11px; color: var(--text-dim); }
       .field-hint code { color: var(--blue); font-family: var(--font-mono); }
       .field-hint strong { color: var(--text-bright); }
+      .field-error { color: var(--red); }
       .btn-connect { padding: 12px 24px; background: var(--green); color: #080c10; border: none; border-radius: var(--radius); font-family: var(--font-mono); font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.15s; -webkit-appearance: none; }
       .btn-connect:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,229,160,0.3); }
       .btn-connect:disabled { opacity: 0.5; cursor: wait; }
@@ -1681,7 +1823,7 @@ function GlobalStyles() {
       @media (max-width: 600px) {
         /* Bottom Nav */
         .bottom-nav {
-          display: flex; align-items: center; justify-content: space-around;
+          display: flex; align-items: center; justify-content: space-around; overflow-x: auto;
           background: rgba(14,19,24,0.95); backdrop-filter: blur(20px);
           border-top: 1px solid var(--border); padding: 8px 12px 24px;
           flex-shrink: 0; z-index: 50;
@@ -1690,7 +1832,7 @@ function GlobalStyles() {
           display: flex; flex-direction: column; align-items: center; gap: 4px;
           background: transparent; border: none; color: var(--text-dim);
           font-family: var(--font-mono); font-size: 10px; cursor: pointer;
-          padding: 6px 12px; border-radius: var(--radius); transition: all 0.2s;
+          padding: 6px 4px; border-radius: var(--radius); transition: all 0.2s; flex: 1; min-width: 0;
         }
         .bn-tab.active { color: var(--green); }
         .bn-icon { font-size: 20px; line-height: 1; }
@@ -1705,6 +1847,10 @@ function GlobalStyles() {
 
         /* Header compact */
         .header { padding: 8px 12px; gap: 8px; }
+        .header-left, .header-right { min-width: 0; }
+        .header-right { gap: 5px; }
+        .header-right .btn-sm { padding: 6px 8px; min-height: 32px; }
+        .status-label { display: none; }
         .header-title { font-size: 14px; }
         .header-center { display: none; }
         .logo-sm { font-size: 16px; }
@@ -1724,6 +1870,8 @@ function GlobalStyles() {
           flex: 1;
         }
         .panel.mobile-active { display: flex !important; }
+        .panel-header { min-width: 0; padding: 8px 10px; }
+        .panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
         /* Inner scroll containers inside panels need to stretch */
         .peers-panel, .shares-panel, .browse-panel, .right-panel, .offline-panel {
@@ -1769,6 +1917,13 @@ function GlobalStyles() {
 
         /* Send area adjustments */
         .send-hint { font-size: 12px; padding: 8px 0; }
+        .chat-page { padding: 12px 10px 0; gap: 10px; }
+        .chat-page-intro { gap: 8px; }
+        .chat-page-intro h1 { font-size: 18px; }
+        .chat-page-intro p { font-size: 11px; }
+        .chat-page-main { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+        .chat-peer-picker { flex: 0 0 auto; max-height: 34%; }
+        .chat-page-conversation { flex: 1; min-height: 0; }
       }
 
       /* ─── Very small screens (iPhone SE, etc.) ─── */
@@ -1778,6 +1933,9 @@ function GlobalStyles() {
         .modal { padding: 20px 16px; }
         .modal-logo { font-size: 22px; }
         .field input { font-size: 16px; padding: 12px; }
+        .bn-label { font-size: 9px; }
+        .bn-icon { font-size: 18px; }
+        .header-right .btn-sm { padding-left: 6px; padding-right: 6px; }
       }
 
       /* ─── Landscape mobile ─── */

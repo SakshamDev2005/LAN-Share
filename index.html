@@ -15,12 +15,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <!-- ─── Primary Meta ──────────────────────────────────────────────── -->
-  <title>LanShare — Peer-to-Peer File Transfer Over Your Local Network</title>
+  <title>LanShare | Private P2P File Sharing & Chat on Your Local Network</title>
   <meta name="description"
-    content="LanShare lets you transfer files between devices on the same Wi-Fi network using WebRTC — no server upload, no cloud, no sign-up. Fast, private, peer-to-peer." />
+    content="LanShare is a private peer-to-peer file sharing and chat tool for devices on the same Wi-Fi network. Send files directly in your browser with WebRTC — no cloud upload, account, or sign-up." />
   <meta name="keywords"
-    content="LAN file transfer, peer to peer, WebRTC, local network sharing, P2P file sharing, no upload, private file transfer, browser file transfer, Wi-Fi file sharing" />
-  <meta name="author" content="Saksham" />
+    content="P2P file sharing, peer-to-peer file transfer, LAN file sharing, local network file transfer, Wi-Fi file sharing, WebRTC file transfer, private file sharing, browser file sharing, direct file transfer, transfer files without cloud, cross-device file sharing, peer chat, local network chat, browser chat, secure file sharing, no sign-up file transfer, LanShare, Saksham, SyberVerse" />
+  <meta name="author" content="Saksham (SyberVerse)" />
+  <meta name="creator" content="Saksham (SyberVerse)" />
+  <meta name="publisher" content="SyberVerse" />
+  <meta name="application-name" content="LanShare" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <link rel="me" href="https://github.com/SakshamDev2005" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://lanshare.vercel.app/" />
@@ -28,12 +32,9 @@
   <!-- ─── Open Graph / Facebook ─────────────────────────────────────── -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://lanshare.vercel.app/" />
-  <meta property="og:title" content="LanShare — P2P File Transfer Over LAN" />
+  <meta property="og:title" content="LanShare | Private P2P File Sharing & Chat" />
   <meta property="og:description"
-    content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — everything stays on your local network via WebRTC." />
-  <meta property="og:image" content="https://lanshare.vercel.app/og-image.png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+    content="Share files and chat directly between devices on the same Wi-Fi. Private browser-to-browser transfers using WebRTC, with no cloud upload or account required." />
   <meta property="og:site_name" content="LanShare" />
   <meta property="og:locale" content="en_US" />
 
@@ -42,14 +43,11 @@
   <meta name="twitter:url" content="https://lanshare.vercel.app/" />
   <meta name="twitter:title" content="LanShare — P2P File Transfer Over LAN" />
   <meta name="twitter:description"
-    content="Transfer files across devices on the same Wi-Fi instantly. No cloud, no accounts — pure peer-to-peer via WebRTC." />
-  <meta name="twitter:image" content="https://lanshare.vercel.app/og-image.png" />
+    content="Private P2P file sharing and peer chat between devices on the same Wi-Fi. Direct WebRTC transfers with no cloud upload or account." />
+  <meta name="twitter:creator" content="@SyberVerse" />
 
   <!-- ─── Favicons & Theme ──────────────────────────────────────────── -->
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
-  <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./site.webmanifest" />
   <meta name="theme-color" content="#080c10" />
   <meta name="msapplication-TileColor" content="#080c10" />
@@ -69,7 +67,8 @@
       "@type": "WebApplication",
       "name": "LanShare",
       "url": "https://lanshare.vercel.app/",
-      "description": "Peer-to-peer file transfer over your local network. Uses WebRTC to send files directly between browsers — no cloud upload, completely private.",
+      "alternateName": "Private P2P File Sharing and Chat",
+      "description": "Private peer-to-peer file sharing and chat over a local network. Uses WebRTC to send files directly between browsers without cloud upload.",
       "applicationCategory": "UtilitiesApplication",
       "operatingSystem": "Any (Web Browser)",
       "browserRequirements": "Requires a modern browser with WebRTC support",
@@ -83,15 +82,57 @@
         "No cloud upload — files stay on your LAN",
         "No account or sign-up required",
         "Works across Windows, macOS, Linux, iOS, and Android",
-        "Drag-and-drop file sharing",
+        "Drag-and-drop P2P file sharing",
+        "Peer-to-peer chat between connected devices",
         "Real-time transfer progress tracking",
         "Automatic peer discovery on the same network"
       ],
-      "screenshot": "https://lanshare.vercel.app/og-image.png",
       "softwareVersion": "3.0",
       "author": {
         "@type": "Person",
-        "name": "Saksham",
+        "name": "Saksham (SyberVerse)",
+        "url": "https://github.com/SakshamDev2005"
+      }
+    }
+    </script>
+
+  <!-- ─── Site Identity — JSON-LD ──────────────────────────────────── -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "LanShare",
+      "url": "https://lanshare.vercel.app/",
+      "alternateName": "P2P File Sharing and Local Network Chat",
+      "description": "Private peer-to-peer file sharing, direct browser transfers, and chat between devices on the same local network.",
+      "publisher": {
+        "@type": "Person",
+        "name": "Saksham (SyberVerse)",
+        "url": "https://github.com/SakshamDev2005"
+      }
+    }
+    </script>
+
+  <!-- ─── Page Schema ──────────────────────────────────────────────── -->
+  <script id="page-schema" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "LanShare Private P2P File Sharing",
+      "url": "https://lanshare.vercel.app/",
+      "description": "Private peer-to-peer file sharing between devices on the same local network.",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "LanShare",
+        "url": "https://lanshare.vercel.app/"
+      },
+      "about": {
+        "@type": "Thing",
+        "name": "Peer-to-peer local network file sharing"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Saksham (SyberVerse)",
         "url": "https://github.com/SakshamDev2005"
       }
     }
@@ -150,6 +191,14 @@
 
 <body>
   <div id="root"></div>
+  <noscript>
+    <main>
+      <h1>LanShare — Private P2P File Sharing and Chat</h1>
+      <p>Share files and chat directly between devices on the same Wi-Fi network using WebRTC. LanShare requires JavaScript and a modern browser.</p>
+      <p>Files stay peer-to-peer instead of being uploaded to cloud storage. No account or sign-up is required.</p>
+      <a href="https://github.com/SakshamDev2005/Lanshare">View LanShare on GitHub</a>
+    </main>
+  </noscript>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 
