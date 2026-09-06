@@ -84,6 +84,21 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
   //   transferId, speedTracker
   // }
   const recvStateRef     = useRef(new Map());
+
+  // ── Per-peer negotiation lock ─────────────────────────────────────────────
+  // RTCPeerConnection has a strict signaling state machine: you cannot call
+  // setRemoteDescription while a previous offer/answer exchange is still in
+  // flight.  When multiple files are sent to the same peer simultaneously each
+  // sendPayload call creates data channels on the SAME PC and then tries to
+  // createOffer — the second one corrupts the first negotiation.
+  //
+  // Fix: serialize every offer/answer round-trip through a promise chain keyed
+  // by peerId.  Each caller appends to the tail of the chain, so negotiations
+  // run one at a time per peer.  Once the PC is fully connected (ICE "connected"
+  // / "completed") no new offers are needed — new data channels open directly
+  // on the existing connection, so we skip negotiation entirely.
+  const negotiationLockRef = useRef(new Map()); // peerId → Promise (tail of chain)
+  const pcConnectedRef     = useRef(new Set());  // peerId's whose PC is connected
   const sharedFilesRef   = useRef(new Map()); // fileId → File
   const cancelledRef     = useRef(new Set()); // set of cancelled transferIds
   const peerKeysRef      = useRef(new Map()); // peerId → AES-256-GCM CryptoKey
@@ -163,8 +178,9 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     // Parse label
     const parts = channel.label.split(":");
     const transferId = parts[0];
+    const segIndex   = parts.length >= 4 ? parts[1] : "0";
     const segStart   = parts.length >= 4 ? parseInt(parts[2], 10) : 0;
-    // segEnd will be overridden by meta.size for single-stream
+    let segEnd       = parts.length >= 4 ? parseInt(parts[3], 10) : null;
 
     let segReceived = 0;
 
@@ -199,6 +215,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
             buf: new Uint8Array(meta.transferSize),
             received: 0,
             streamsLeft: meta.numStreams ?? 1,
+            segmentsDone: new Set(),
             transferId,
             speedTracker,
             peerId,  // ← needed to look up shared key on completion
@@ -212,6 +229,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
             encrypted: meta.encrypted ?? false,
             _peerId: peerId,
           });
+          if (segEnd === null) segEnd = meta.transferSize;
         }
       } else {
         // ── Data chunk ───────────────────────────────────────────────────────
@@ -224,6 +242,10 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
         }
 
         const chunk = new Uint8Array(event.data);
+        const segmentSize = segEnd - segStart;
+        if (segReceived + chunk.byteLength > segmentSize) {
+          throw new Error("received data beyond segment boundary");
+        }
         // Write chunk at its absolute byte offset (segStart + bytes-so-far-in-this-seg)
         state.buf.set(chunk, segStart + segReceived);
         segReceived   += chunk.byteLength;
@@ -234,9 +256,12 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
         const progress = Math.min(100, Math.round((state.received / state.meta.transferSize) * 100));
         updateTransfer(transferId, { progress });
 
-        // Segment done?
-        if (state.received >= state.meta.transferSize) {
-          state.streamsLeft = 0; // all segments accounted for
+        if (segReceived === segmentSize) {
+          state.segmentsDone.add(segIndex);
+        }
+
+        // Complete only after every declared segment has delivered its exact range.
+        if (state.segmentsDone.size >= (state.meta.numStreams ?? 1) && state.received === state.meta.transferSize) {
           recvStateRef.current.delete(transferId);
 
           let finalBuffer = state.buf.buffer;
@@ -272,7 +297,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
             }
           }
 
-          if (state.meta.payloadType === "clipboard" || state.meta.payloadType === "text" || state.meta.payloadType === "link") {
+          if (state.meta.payloadType === "clipboard" || state.meta.payloadType === "text" || state.meta.payloadType === "link" || state.meta.payloadType === "chat") {
             const text = new TextDecoder().decode(finalBuffer);
             updateTransfer(transferId, { 
               status: "done", progress: 100, textData: text, payloadType: state.meta.payloadType, speed: 0 
@@ -387,6 +412,10 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
         // Clear any pending restart timer — connection recovered
         if (iceRestartTimer) { clearTimeout(iceRestartTimer); iceRestartTimer = null; }
 
+        // Mark this PC as fully connected — subsequent sendPayload calls for
+        // the same peer can skip offer/answer and open data channels directly.
+        pcConnectedRef.current.add(peerId);
+
         // Classify the transport type and cache it
         classifyTransport(pc).then((type) => {
           peerTransportRef.current.set(peerId, type);
@@ -398,6 +427,8 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
     pc.onconnectionstatechange = () => {
       if (["failed", "closed", "disconnected"].includes(pc.connectionState)) {
         pcsRef.current.delete(peerId);
+        pcConnectedRef.current.delete(peerId);
+        negotiationLockRef.current.delete(peerId);
         clearTimeout(gatheringTimer);
         if (iceRestartTimer) clearTimeout(iceRestartTimer);
       }
@@ -581,18 +612,43 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
       });
     });
 
-    // Kick off WebRTC negotiation (parallel with channel setup)
+    // ── 5. Serialize WebRTC negotiation per peer ─────────────────────────────
+    // Multiple simultaneous sendPayload calls share the same RTCPeerConnection.
+    // If two offers are created in parallel, setRemoteDescription fails for the
+    // second one because the signaling state machine is mid-negotiation.
+    //
+    // Fix: chain each offer/answer onto a per-peer promise tail.
+    // Once the PC is already connected, skip offer/answer entirely — new data
+    // channels open on the existing connection without re-negotiation.
     let rtcFailed = false;
-    try {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      signalingRef.current?.({ type: "offer", to: peerId, offer });
-      // Channel promises resolve/reject independently; we don't need to await them here
-      const results = await Promise.allSettled(channelPromises);
-      rtcFailed = results.every((r) => r.status === "rejected");
-    } catch {
-      rtcFailed = true;
-    }
+
+    const negotiate = async () => {
+      // If the PC is already connected, channels will open without a new offer.
+      if (pcConnectedRef.current.has(peerId)) {
+        const results = await Promise.allSettled(channelPromises);
+        rtcFailed = results.every((r) => r.status === "rejected");
+        return;
+      }
+
+      // Not yet connected — create an offer, wait for the answer, then wait
+      // for channels. Any subsequent negotiate() call for the same peer waits
+      // on this promise before starting its own offer/answer exchange.
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        signalingRef.current?.({ type: "offer", to: peerId, offer });
+        const results = await Promise.allSettled(channelPromises);
+        rtcFailed = results.every((r) => r.status === "rejected");
+      } catch {
+        rtcFailed = true;
+      }
+    };
+
+    // Append to the per-peer negotiation chain so calls run sequentially.
+    const prev = negotiationLockRef.current.get(peerId) ?? Promise.resolve();
+    const next = prev.then(negotiate).catch(() => { rtcFailed = true; });
+    negotiationLockRef.current.set(peerId, next);
+    await next;
 
     // ── WS relay fallback ─────────────────────────────────────────────────────
     // If every WebRTC stream failed AND we have an open WS, relay the file.
@@ -694,7 +750,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
           }
         }
 
-        if (meta.payloadType === "clipboard" || meta.payloadType === "text" || meta.payloadType === "link") {
+        if (meta.payloadType === "clipboard" || meta.payloadType === "text" || meta.payloadType === "link" || meta.payloadType === "chat") {
           const text = new TextDecoder().decode(finalBuffer);
           updateTransfer(transferId, { 
             status: "done", progress: 100, textData: text, payloadType: meta.payloadType, speed: 0 
@@ -780,10 +836,23 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
 
     if (type === "offer") {
       const pc = getOrCreatePC(from, fromName || from);
-      await pc.setRemoteDescription(new RTCSessionDescription(msg.offer));
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      signalingRef.current?.({ type: "answer", to: from, answer });
+
+      // Serialize offer handling through the same per-peer lock used on the
+      // sender side. Without this, two rapid offers from the same peer
+      // (e.g. a file-request response racing an incoming push) can collide on
+      // setRemoteDescription and leave the PC in a broken signaling state.
+      const handleOffer = async () => {
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        signalingRef.current?.({ type: "answer", to: from, answer });
+      };
+
+      const prev = negotiationLockRef.current.get(from) ?? Promise.resolve();
+      const next = prev.then(handleOffer).catch((e) => {
+        console.error("[WebRTC] offer handling failed for", from, e);
+      });
+      negotiationLockRef.current.set(from, next);
 
     } else if (type === "answer") {
       const pc = pcsRef.current.get(from);

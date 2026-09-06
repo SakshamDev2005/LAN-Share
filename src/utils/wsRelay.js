@@ -18,6 +18,31 @@
  */
 
 export const RELAY_CHUNK_SIZE = 131_072; // 128 KB — WS is less tolerant of huge frames
+export const MAX_RELAY_WIRE_SIZE = 512 * 1024 * 1024;
+
+const FRAME_HEADER_BYTES = 4;
+
+export function encodeRelayFrame(meta, data) {
+  const header = new TextEncoder().encode(JSON.stringify(meta));
+  const payload = new Uint8Array(data);
+  const frame = new Uint8Array(FRAME_HEADER_BYTES + header.byteLength + payload.byteLength);
+  new DataView(frame.buffer).setUint32(0, header.byteLength);
+  frame.set(header, FRAME_HEADER_BYTES);
+  frame.set(payload, FRAME_HEADER_BYTES + header.byteLength);
+  return frame.buffer;
+}
+
+function decodeRelayFrame(data) {
+  const bytes = new Uint8Array(data);
+  if (bytes.byteLength < FRAME_HEADER_BYTES) throw new Error("relay: invalid binary frame");
+  const headerLength = new DataView(bytes.buffer, bytes.byteOffset, FRAME_HEADER_BYTES).getUint32(0);
+  const payloadStart = FRAME_HEADER_BYTES + headerLength;
+  if (!headerLength || payloadStart > bytes.byteLength) throw new Error("relay: invalid frame header");
+  let meta;
+  try { meta = JSON.parse(new TextDecoder().decode(bytes.subarray(FRAME_HEADER_BYTES, payloadStart))); }
+  catch { throw new Error("relay: invalid frame metadata"); }
+  return { meta, data: bytes.slice(payloadStart).buffer };
+}
 
 // ─── Sender side ─────────────────────────────────────────────────────────────
 
@@ -90,7 +115,7 @@ export function sendViaRelay(opts) {
       offset:     start,
       total,
     }));
-    ws.send(chunk);
+    ws.send(encodeRelayFrame({ transferId, chunkIndex, offset: start }, chunk));
 
     const len = chunk.byteLength;
     speedTracker?.record(len);
@@ -122,11 +147,8 @@ export function createRelayReceiver({
   onComplete,   // ({ transferId, buffer: ArrayBuffer, meta }) => void
   onError,      // (transferId, err) => void
 }) {
-  // transferId → { meta, buf, received, nextChunkBinary }
+  // transferId → { meta, buf, received, chunks }
   const sessions = new Map();
-
-  // Track which transferId is expecting the next binary frame
-  let pendingBinaryTransferId = null;
 
   function handleRelayMessage(msg) {
     // msg is already parsed JSON from the WS onmessage handler
@@ -138,11 +160,17 @@ export function createRelayReceiver({
         from, fromName, payloadType,
       } = msg;
 
+      if (!Number.isSafeInteger(wireSize) || wireSize <= 0 || wireSize > MAX_RELAY_WIRE_SIZE ||
+          !Number.isSafeInteger(nChunks) || nChunks <= 0 || nChunks > Math.ceil(wireSize / RELAY_CHUNK_SIZE) + 1) {
+        onError?.(transferId, new Error("relay: invalid transfer metadata"));
+        return true;
+      }
+
       sessions.set(transferId, {
         meta: { transferId, fileName, mimeType, fileSize, wireSize, compressed, nChunks, encrypted, ivB64, from, fromName, payloadType },
         buf: new Uint8Array(wireSize),
         received: 0,
-        pendingChunkMeta: null,
+        chunks: new Set(),
       });
 
       onMeta?.({ transferId, fileName, mimeType, fileSize, wireSize, compressed, nChunks, encrypted, ivB64, from, fromName, payloadType });
@@ -152,8 +180,6 @@ export function createRelayReceiver({
     if (msg.type === "relay-chunk") {
       const s = sessions.get(msg.transferId);
       if (s) {
-        s.pendingChunkMeta = msg; // next binary frame belongs to this chunk
-        pendingBinaryTransferId = msg.transferId;
         return true;
       }
     }
@@ -162,24 +188,31 @@ export function createRelayReceiver({
 
   /** Call this when a binary WebSocket frame arrives */
   function handleBinaryFrame(data) {
-    if (!pendingBinaryTransferId) return;
-    const tid = pendingBinaryTransferId;
-    pendingBinaryTransferId = null;
-    handleRelayBinary(data, tid);
+    try {
+      const frame = decodeRelayFrame(data);
+      handleRelayBinary(frame.data, frame.meta.transferId, frame.meta);
+    } catch (error) {
+      onError?.(null, error);
+    }
   }
 
-  function handleRelayBinary(data, transferId) {
+  function handleRelayBinary(data, transferId, frameMeta = {}) {
     const s = sessions.get(transferId);
-    if (!s || !s.pendingChunkMeta) return;
+    if (!s) return;
 
-    const chunkMeta = s.pendingChunkMeta;
-    const chunk = new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer);
-    const { offset } = chunkMeta;
+    const chunk = new Uint8Array(data);
+    const { offset, chunkIndex } = frameMeta;
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset + chunk.byteLength > s.meta.wireSize ||
+        chunk.byteLength > RELAY_CHUNK_SIZE || !Number.isSafeInteger(chunkIndex) || s.chunks.has(chunkIndex)) {
+      onError?.(transferId, new Error("relay: invalid or duplicate chunk"));
+      sessions.delete(transferId);
+      return;
+    }
     s.buf.set(chunk, offset);
     s.received += chunk.byteLength;
-    s.pendingChunkMeta = null;
+    s.chunks.add(chunkIndex);
 
-    onChunk?.({ transferId, chunkIndex: chunkMeta.chunkIndex, offset, total: s.meta.wireSize, data });
+    onChunk?.({ transferId, chunkIndex, offset, total: s.meta.wireSize, data });
 
     if (s.received >= s.meta.wireSize) {
       const meta = s.meta;

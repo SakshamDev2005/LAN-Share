@@ -75,7 +75,12 @@ function broadcastPeerList(roomId) {
   if (!roomId) return;
   const list = Array.from(peers.entries())
     .filter(([_, p]) => p.roomId === roomId)
-    .map(([id, { meta }]) => ({ id, ...meta }));
+    .map(([id, { meta }]) => ({
+      id,
+      ...meta,
+      deviceId:       meta.deviceId       ?? "",
+      identityKeyB64: meta.identityKeyB64 ?? null,
+    }));
   const msg = JSON.stringify({ type: "peer-list", peers: list });
   for (const { ws, roomId: peerRoomId } of peers.values()) {
     if (peerRoomId === roomId && ws.readyState === 1) ws.send(msg);
@@ -89,7 +94,9 @@ function send(ws, obj) {
 function route(peerId, targetId, payload) {
   const target = peers.get(targetId);
   if (!target) return;
-  const senderMeta = peers.get(peerId)?.meta ?? {};
+  const sender = peers.get(peerId);
+  if (!sender?.roomId || sender.roomId !== target.roomId) return;
+  const senderMeta = sender.meta ?? {};
   send(target.ws, { ...payload, from: peerId, fromName: senderMeta.name || "Unknown" });
 }
 
@@ -140,9 +147,8 @@ wss.on("connection", (ws, req) => {
     // forwarded verbatim to that target peer.
     if (isBinary) {
       const p = peers.get(peerId);
-      if (p?.pendingRelayTo) {
-        const target = peers.get(p.pendingRelayTo);
-        p.pendingRelayTo = null;
+      if (p?.pendingRelayTargets?.length) {
+        const target = peers.get(p.pendingRelayTargets.shift());
         if (p._pendingRelayTimer) { clearTimeout(p._pendingRelayTimer); p._pendingRelayTimer = null; }
         if (target && target.ws.readyState === 1) {
           target.ws.send(raw); // forward raw binary
@@ -173,6 +179,15 @@ wss.on("connection", (ws, req) => {
           const validPubKey = rawPubKey && /^[A-Za-z0-9+/]{87}=?$/.test(rawPubKey)
             ? rawPubKey : null;
 
+          // Validate deviceId: hex string, 1–64 chars
+          const rawDeviceId = str(msg.deviceId, 64);
+          const deviceId = /^[0-9a-f]{1,64}$/.test(rawDeviceId) ? rawDeviceId : "";
+
+          // Validate identityKeyB64: base64 string, max 92 chars
+          const rawIdentityKey = str(msg.identityKeyB64, 92);
+          const identityKeyB64 = rawIdentityKey && /^[A-Za-z0-9+/=]{1,92}$/.test(rawIdentityKey)
+            ? rawIdentityKey : null;
+
           // Determine roomId
           let roomId = msg.roomId ? str(msg.roomId, 64) : null;
           if (!roomId) {
@@ -190,9 +205,11 @@ wss.on("connection", (ws, req) => {
             browser:      (msg.browser    && typeof msg.browser === "object"    && !Array.isArray(msg.browser))    ? { name: str(msg.browser.name, 64), short: str(msg.browser.short, 16), icon: str(msg.browser.icon, 8) } : null,
             deviceType:   ["phone","tablet","desktop"].includes(msg.deviceType) ? msg.deviceType : null,
             localIPs:     Array.isArray(msg.localIPs) ? msg.localIPs.slice(0, 8).map((ip) => str(ip, 45)).filter((ip) => /^[\d.a-f:]+$/.test(ip)) : [],
-            screen:       null,   // not forwarded — no need to expose to other peers
-            hardware:     null,   // not forwarded — no need to expose to other peers
-            publicKeyB64: validPubKey,  // ← safe to broadcast (this IS the public key)
+            screen:         null,   // not forwarded — no need to expose to other peers
+            hardware:       null,   // not forwarded — no need to expose to other peers
+            publicKeyB64:   validPubKey,    // ← safe to broadcast (this IS the public key)
+            deviceId,                       // ← validated hex device fingerprint
+            identityKeyB64,                 // ← validated base64 identity key
           };
         }
         broadcastPeerList(p?.roomId);
@@ -258,10 +275,11 @@ wss.on("connection", (ws, req) => {
           if (p) {
             // Clear any previous pending relay timer (handles rapid-fire chunk headers)
             if (p._pendingRelayTimer) clearTimeout(p._pendingRelayTimer);
-            p.pendingRelayTo = msg.to;
+            p.pendingRelayTargets ??= [];
+            p.pendingRelayTargets.push(msg.to);
             // Safety: auto-clear if no binary frame follows within 5 seconds
             p._pendingRelayTimer = setTimeout(() => {
-              if (p.pendingRelayTo === msg.to) p.pendingRelayTo = null;
+              p.pendingRelayTargets?.shift();
               p._pendingRelayTimer = null;
             }, 5000);
           }

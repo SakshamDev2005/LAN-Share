@@ -122,11 +122,6 @@ function fileIcon(name = "") {
   return "📁";
 }
 
-function bestIP(peer) {
-  if (peer.serverSeenIP && peer.serverSeenIP !== "::1") return peer.serverSeenIP;
-  return peer.localIPs?.[0] ?? null;
-}
-
 function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -355,15 +350,15 @@ const GUIDE_ARTICLES = [
   },
   {
     id: 2, icon: "📤",
-    title: "Push & Browse Files",
+    title: "Share & Browse Files",
     tag: "Core", tagColor: "blue",
-    summary: "Select a peer and drop files into the Push panel to send directly. Add files to My Shared Files to let any peer pull them on demand from the Browse tab.",
+    summary: "Select a peer and drop files into the Share panel to send directly. Add files to My Shared Files to let any peer pull them on demand from the Browse tab.",
   },
   {
     id: 3, icon: "💬",
     title: "Text, Links & Clipboard",
     tag: "Core", tagColor: "blue",
-    summary: "Switch tabs in the Push panel to send plain text, URLs, or your clipboard to a peer. Trust a device to allow clipboard requests from them.",
+    summary: "Switch tabs in the Share panel to send plain text, URLs, or your clipboard to a peer. Trust a device to allow clipboard requests from them.",
   },
   {
     id: 4, icon: "🔒",
@@ -424,7 +419,6 @@ function GuidePage({ onBack }) {
 // ─── Peer Card ────────────────────────────────────────────────────────────────
 
 function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
-  const ip = bestIP(peer);
   const fileCount = peer.sharedFiles?.length ?? 0;
 
   const handleTrustToggle = (e) => {
@@ -442,7 +436,6 @@ function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
         <span className="pc-os-icon">{peer.os?.icon ?? "💻"}</span>
         <div className="pc-name-group">
           <span className="pc-name">{peer.name}</span>
-          {ip && <span className="pc-ip">{ip}</span>}
         </div>
         <div className="pc-badges">
           <button className={`btn-trust ${isTrusted ? "trusted" : ""}`} onClick={handleTrustToggle} title={isTrusted ? "Trusted Device" : "Trust Device"}>
@@ -454,7 +447,6 @@ function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
       </div>
       <div className="pc-pills">
         {peer.os && <span className="pill pill-os">{peer.os.name}</span>}
-        {peer.browser && <span className="pill pill-br">{peer.browser.icon} {peer.browser.name}</span>}
       </div>
     </div>
   );
@@ -563,7 +555,7 @@ function BrowsePanel({ peers, myId, onRequest, className = "" }) {
               <div className="browse-group-header">
                 <span className="bg-icon">{peer.os?.icon ?? "💻"}</span>
                 <span className="bg-name">{peer.name}</span>
-                {bestIP(peer) && <span className="bg-ip">{bestIP(peer)}</span>}
+                {peer.os && <span className="bg-device">{peer.os.name}</span>}
                 <span className="bg-count">{peer.sharedFiles.length} file{peer.sharedFiles.length !== 1 ? "s" : ""}</span>
               </div>
               {peer.sharedFiles.map((sf) => (
@@ -640,13 +632,12 @@ function SendPanel({ selectedPeer, onPayloads, status, onRequestClipboard }) {
           <div>
             <div className="st-name">{selectedPeer.name}</div>
             <div className="st-meta">
-              {bestIP(selectedPeer) && <span>{bestIP(selectedPeer)}</span>}
-              {selectedPeer.browser && <span> · {selectedPeer.browser.icon} {selectedPeer.browser.name}</span>}
+              {selectedPeer.os && <span>{selectedPeer.os.name}</span>}
             </div>
           </div>
         </div>
       ) : (
-        <div className="send-hint">← Select a peer to push directly</div>
+        <div className="send-hint">← Select a peer to share directly</div>
       )}
 
       <div className="send-tabs">
@@ -670,7 +661,7 @@ function SendPanel({ selectedPeer, onPayloads, status, onRequestClipboard }) {
               onChange={(e) => { const f = [...e.target.files]; if (f.length) onPayloads(f.map(file => ({ type: "file", data: file }))); e.target.value = ""; }} />
             <div className="drop-icon">⬆</div>
             <div className="drop-text">
-              {disabled ? (selectedPeer ? "Not connected" : "Select a peer first") : dragging ? "Release to send" : "Push Files: drop or click"}
+              {disabled ? (selectedPeer ? "Not connected" : "Select a peer first") : dragging ? "Release to send" : "Share Files: drop or click"}
             </div>
           </div>
         )}
@@ -692,16 +683,59 @@ function SendPanel({ selectedPeer, onPayloads, status, onRequestClipboard }) {
           <div className="send-clipboard-area">
             <div style={{ display: "flex", gap: 8, width: "100%" }}>
               <button className="btn-connect" disabled={disabled} onClick={handleSendClipboard} style={{ flex: 1 }}>
-                📋 Push
+                📋 Share
               </button>
               <button className="btn-connect" disabled={disabled} onClick={onRequestClipboard} style={{ flex: 1, background: "rgba(30,144,255,0.1)", color: "var(--blue)" }}>
                 📥 Request
               </button>
             </div>
-            <p className="hint" style={{ marginTop: 8, textAlign: "center", width: "100%" }}>Push your clipboard or request theirs (requires Trust).</p>
+            <p className="hint" style={{ marginTop: 8, textAlign: "center", width: "100%" }}>Share your clipboard or request theirs (requires Trust).</p>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function ChatPanel({ selectedPeer, status, messages, onSend }) {
+  const [draft, setDraft] = useState("");
+  const disabled = !selectedPeer || status !== "connected";
+  const peerMessages = messages.filter((message) => message.peerId === selectedPeer?.id);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (disabled || !text) return;
+    setDraft("");
+    await onSend(text);
+  };
+
+  return (
+    <div className="chat-panel">
+      <div className="chat-heading">
+        {selectedPeer ? `Chat with ${selectedPeer.name}` : "Select a peer to chat"}
+      </div>
+      <div className="chat-messages" aria-live="polite">
+        {peerMessages.length === 0 ? (
+          <p className="chat-empty">Messages with this peer will appear here.</p>
+        ) : peerMessages.map((message) => (
+          <div key={message.id} className={`chat-message ${message.direction === "outgoing" ? "sent" : "received"}`}>
+            <span className="chat-message-author">{message.direction === "outgoing" ? "You" : message.peerName}</span>
+            <span className="chat-message-text">{message.text}</span>
+          </div>
+        ))}
+      </div>
+      <form className="chat-compose" onSubmit={handleSubmit}>
+        <input
+          className="chat-input"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder={disabled ? "Connect to a peer first" : "Write a message..."}
+          disabled={disabled}
+          aria-label="Chat message"
+        />
+        <button className="btn-connect chat-send" type="submit" disabled={disabled || !draft.trim()} title="Send message">Send</button>
+      </form>
     </div>
   );
 }
@@ -762,8 +796,8 @@ function TransferRow({ t, onCancel }) {
           {t.transport && t.transport !== "unknown" && (
             <span className={`badge-transport badge-transport-${t.transport}`} title={`Connection: ${t.transport}`}>
               {t.transport === "direct" ? "P2P" :
-               t.transport === "stun"   ? "STUN" :
-               t.transport === "turn"   ? "TURN" : "Relay"}
+                t.transport === "stun" ? "STUN" :
+                  t.transport === "turn" ? "TURN" : "Relay"}
             </span>
           )}
           {active && t.speed > 0 && (
@@ -850,7 +884,7 @@ function ReceiveModeModal({ myId, deviceInfo, onClose }) {
   if (window.location.hostname === "localhost") {
     const localIPv4 = deviceInfo?.localIPs?.find(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && ip !== "127.0.0.1" && !ip.startsWith("169.254"));
     if (localIPv4) {
-      base = `http://${localIPv4}${window.location.port ? ':'+window.location.port : ''}${window.location.pathname}`;
+      base = `http://${localIPv4}${window.location.port ? ':' + window.location.port : ''}${window.location.pathname}`;
     }
   }
   const receiveUrl = `${base}#receive=${myId}`;
@@ -859,7 +893,7 @@ function ReceiveModeModal({ myId, deviceInfo, onClose }) {
     navigator.clipboard.writeText(receiveUrl).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    }).catch(() => {});
+    }).catch(() => { });
   };
 
   return (
@@ -960,9 +994,12 @@ export default function App() {
   const [selectedPeer, setSelectedPeer] = useState(null);
   const [activePage, setActivePage] = useState("app");
   const [showFeedback, setShowFeedback] = useState(false);
+  const [showChat, setShowChat] = useState(false);
   const [mobileTab, setMobileTab] = useState("peers");
   const [showReceiveMode, setShowReceiveMode] = useState(false);
   const [pendingClipboardRequests, setPendingClipboardRequests] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+  const chatMessageIdsRef = useRef(new Set());
 
   const [trustedPeers, setTrustedPeers] = useState(() => {
     try { return new Set(JSON.parse(localStorage.getItem("trustedPeers") || "[]")); }
@@ -1021,7 +1058,7 @@ export default function App() {
     binaryHandlerRef.current?.(data);
   }, []);
 
-  const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef } = useSignaling(
+  const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef, enterPrivateRoom } = useSignaling(
     SIGNALING_URL,
     config?.name ?? "Unknown",
     handleSignalingMsg,
@@ -1034,6 +1071,25 @@ export default function App() {
   const { handleSignalingMessage, handleBinaryMessage, sendPayload, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
     useWebRTC(myId, signalingRef, wsRef, myKeyPair);
 
+  useEffect(() => {
+    const incomingMessages = transfers.filter((transfer) =>
+      transfer.direction === "incoming" && transfer.payloadType === "chat" && transfer.status === "done" && transfer.textData && transfer._peerId
+    );
+    const newMessages = incomingMessages
+      .filter((transfer) => !chatMessageIdsRef.current.has(transfer.id))
+      .map((transfer) => {
+        chatMessageIdsRef.current.add(transfer.id);
+        return {
+          id: transfer.id,
+          peerId: transfer._peerId,
+          peerName: transfer.peerName,
+          direction: "incoming",
+          text: transfer.textData,
+        };
+      });
+    if (newMessages.length) setChatMessages((prev) => [...prev, ...newMessages]);
+  }, [transfers]);
+
   useEffect(() => { sendPayloadRef.current = sendPayload; }, [sendPayload]);
   useEffect(() => { webrtcHandlerRef.current = handleSignalingMessage; }, [handleSignalingMessage]);
   useEffect(() => { binaryHandlerRef.current = handleBinaryMessage; }, [handleBinaryMessage]);
@@ -1041,14 +1097,14 @@ export default function App() {
 
   // Load offline received files from IndexedDB on mount
   useEffect(() => {
-    listReceivedFiles().then(setOfflineFiles).catch(() => {});
+    listReceivedFiles().then(setOfflineFiles).catch(() => { });
   }, []);
 
   // Refresh offline list when a new transfer completes
   useEffect(() => {
     const hasDone = transfers.some((t) => t.status === "done" && t.direction === "incoming");
     if (hasDone) {
-      listReceivedFiles().then(setOfflineFiles).catch(() => {});
+      listReceivedFiles().then(setOfflineFiles).catch(() => { });
     }
   }, [transfers]);
 
@@ -1089,19 +1145,36 @@ export default function App() {
   const handleDeleteOffline = useCallback((id) => {
     deleteReceivedFile(id).then(() =>
       setOfflineFiles((prev) => prev.filter((f) => f.id !== id))
-    ).catch(() => {});
+    ).catch(() => { });
   }, []);
 
   const handleClearOffline = useCallback(() => {
-    clearReceivedFiles().then(() => setOfflineFiles([])).catch(() => {});
+    clearReceivedFiles().then(() => setOfflineFiles([])).catch(() => { });
   }, []);
 
   // ── Push send ─────────────────────────────────────────────────────────────────
 
-  const handlePushPayloads = useCallback((payloads) => {
+  const handlePushPayloads = useCallback(async (payloads) => {
     if (!selectedPeer) return;
-    for (const payload of payloads) sendPayload(selectedPeer.id, selectedPeer.name, payload);
+    for (const payload of payloads) {
+      await sendPayload(selectedPeer.id, selectedPeer.name, payload);
+    }
   }, [selectedPeer, sendPayload]);
+
+  const handleChatSend = useCallback(async (text) => {
+    if (!selectedPeer) return;
+    const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setChatMessages((prev) => [...prev, {
+      id,
+      peerId: selectedPeer.id,
+      peerName: selectedPeer.name,
+      direction: "outgoing",
+      text,
+    }]);
+    await sendPayload(selectedPeer.id, selectedPeer.name, { type: "chat", name: "Chat message", data: text });
+  }, [selectedPeer, sendPayload]);
+
+  const shareTransfers = transfers.filter((transfer) => transfer.payloadType !== "chat");
 
   if (!config) {
     return (<><GlobalStyles /><SetupModal onConnect={(name) => setConfig({ name })} /></>);
@@ -1141,7 +1214,12 @@ export default function App() {
             <MyDeviceBadge deviceInfo={deviceInfo} myIP={myIP} name={config.name} myFingerprint={myFingerprint} />
           </div>
           <div className="header-right">
-            <button className="btn-sm" onClick={() => setShowReceiveMode(true)}>Receive Mode</button>
+            <button className="btn-sm" onClick={() => {
+              setShowReceiveMode(true);
+              // Re-register into the private room named by our own peerId so
+              // senders who open the #receive=<myId> link can discover us.
+              if (myId) enterPrivateRoom(myId);
+            }}>Receive Mode</button>
             <span className="status-dot" style={{ background: statusColor }} />
             <span className="status-label">{status}</span>
             {status !== "connected" && <button className="btn-sm" onClick={reconnect}>Retry</button>}
@@ -1221,25 +1299,32 @@ export default function App() {
           {/* Col 4: Push send + Transfers */}
           <section className={`panel right-panel ${mobileTab === 'transfers' ? 'mobile-active' : ''}`}>
             <div className="panel-header">
-              <span className="panel-title">PUSH & TRANSFERS</span>
+              <span className="panel-title">{showChat ? "CHAT" : "SHARE & TRANSFERS"}</span>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <span className="peer-count">{transfers.length}</span>
-                {transfers.some((t) => ["done", "error", "cancelled"].includes(t.status)) && (
+                <button className="btn-sm" onClick={() => setShowChat((open) => !open)} aria-pressed={showChat}>
+                  {showChat ? "Share" : "Chat"}
+                </button>
+                <span className="peer-count">{shareTransfers.length}</span>
+                {shareTransfers.some((t) => ["done", "error", "cancelled"].includes(t.status)) && (
                   <button className="btn-sm" onClick={clearFinished}>Clear done</button>
                 )}
               </div>
             </div>
-            <SendPanel selectedPeer={selectedPeer} onPayloads={handlePushPayloads} status={status}
-              onRequestClipboard={() => selectedPeer && signalingRef.current({ type: "clipboard-request", to: selectedPeer.id })} />
-            <div className="divider" />
-            {transfers.length === 0 ? (
-              <div className="empty-transfers">
-                <p>No transfers yet</p>
-              </div>
+            {showChat ? (
+              <ChatPanel selectedPeer={selectedPeer} status={status} messages={chatMessages} onSend={handleChatSend} />
             ) : (
-              <div className="transfer-list">
-                {transfers.map((t) => <TransferRow key={t.id} t={t} onCancel={cancelTransfer} />)}
-              </div>
+              <>
+                <SendPanel selectedPeer={selectedPeer} onPayloads={handlePushPayloads} status={status}
+                  onRequestClipboard={() => selectedPeer && signalingRef.current({ type: "clipboard-request", to: selectedPeer.id })} />
+                <div className="divider" />
+                {shareTransfers.length === 0 ? (
+                  <div className="empty-transfers"><p>No transfers yet</p></div>
+                ) : (
+                  <div className="transfer-list">
+                    {shareTransfers.map((t) => <TransferRow key={t.id} t={t} onCancel={cancelTransfer} />)}
+                  </div>
+                )}
+              </>
             )}
           </section>
 
@@ -1418,14 +1503,12 @@ function GlobalStyles() {
       .pc-os-icon { font-size: 18px; flex-shrink: 0; }
       .pc-name-group { flex: 1; min-width: 0; }
       .pc-name { font-weight: 600; font-size: 12px; color: var(--text-bright); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .pc-ip { font-family: var(--font-mono); font-size: 10px; color: var(--green); opacity: 0.8; display: block; }
       .pc-badges { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
       .badge-files { font-family: var(--font-mono); font-size: 9px; background: rgba(167,139,250,0.15); border: 1px solid rgba(167,139,250,0.3); color: var(--purple); padding: 1px 5px; border-radius: 3px; white-space: nowrap; }
       .badge-sel { font-family: var(--font-mono); font-size: 9px; background: rgba(0,229,160,0.15); border: 1px solid rgba(0,229,160,0.3); color: var(--green); padding: 1px 5px; border-radius: 3px; }
       .pc-pills { display: flex; flex-wrap: wrap; gap: 3px; }
       .pill { font-family: var(--font-mono); font-size: 9px; padding: 1px 5px; border-radius: 3px; }
       .pill-os { background: rgba(30,144,255,0.1); color: var(--blue); border: 1px solid rgba(30,144,255,0.2); }
-      .pill-br { background: rgba(245,166,35,0.1); color: var(--amber); border: 1px solid rgba(245,166,35,0.2); }
 
       /* Empty states */
       .empty-peers, .empty-transfers, .empty-shares, .empty-browse { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim); font-size: 13px; padding: 24px; text-align: center; }
@@ -1457,7 +1540,7 @@ function GlobalStyles() {
       .browse-group-header { display: flex; align-items: center; gap: 7px; padding: 7px 10px; background: var(--bg2); border-bottom: 1px solid var(--border); }
       .bg-icon { font-size: 15px; }
       .bg-name { font-weight: 600; font-size: 12px; color: var(--text-bright); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .bg-ip { font-family: var(--font-mono); font-size: 10px; color: var(--green); opacity: 0.8; }
+      .bg-device { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
       .bg-count { font-family: var(--font-mono); font-size: 10px; color: var(--purple); background: rgba(167,139,250,0.1); border: 1px solid rgba(167,139,250,0.2); padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
       .browse-file-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--bg3); }
       .browse-file-row:last-child { border-bottom: none; }
@@ -1493,6 +1576,21 @@ function GlobalStyles() {
       .send-textarea:focus { border-color: var(--blue); }
       .send-textarea::placeholder { color: var(--text-dim); }
       .send-clipboard-area { padding: 10px; display: flex; flex-direction: column; align-items: center; }
+
+      /* Chat mode */
+      .chat-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+      .chat-heading { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+      .chat-messages { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 4px; }
+      .chat-empty { margin: auto; color: var(--text-dim); font-size: 12px; text-align: center; }
+      .chat-message { max-width: 86%; display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+      .chat-message.sent { align-self: flex-end; border-color: rgba(0,229,160,0.28); background: rgba(0,229,160,0.06); }
+      .chat-message-author { font-family: var(--font-mono); font-size: 9px; color: var(--text-dim); }
+      .chat-message-text { color: var(--text-bright); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .chat-compose { display: flex; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+      .chat-input { flex: 1; min-width: 0; background: var(--bg3); border: 1px solid var(--border-bright); color: var(--text-bright); padding: 8px 9px; border-radius: var(--radius); font: 12px var(--font-sans); outline: none; }
+      .chat-input:focus { border-color: var(--green); }
+      .chat-input::placeholder { color: var(--text-dim); }
+      .chat-send { flex-shrink: 0; }
 
       /* Transfers */
       .transfer-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; -webkit-overflow-scrolling: touch; }

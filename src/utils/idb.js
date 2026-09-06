@@ -162,6 +162,10 @@ export async function loadSharesMeta() {
 
 // ─── Identity ─────────────────────────────────────────────────────────────────
 
+/**
+ * Persist the device identity under key "keypair" in the identity store.
+ * @param {{ privateKeyJwk: object, publicKeyJwk: object, publicKeyB64: string, deviceId: string }} identity
+ */
 export async function saveIdentity(identity) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -173,6 +177,10 @@ export async function saveIdentity(identity) {
   });
 }
 
+/**
+ * Retrieve the stored device identity from the identity store.
+ * @returns {Promise<{ privateKeyJwk: object, publicKeyJwk: object, publicKeyB64: string, deviceId: string } | undefined>}
+ */
 export async function loadIdentity() {
   const db = await openDB();
   return new Promise((resolve, reject) => {

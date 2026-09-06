@@ -12,9 +12,10 @@ LanShare runs entirely in the browser. Files travel directly between devices via
 
 | Feature | Description |
 |---|---|
-| **Push Files** | Select a peer, drop files, send. Drag & drop or click to browse. |
+| **Share Files** | Select a peer, drop files, send. Drag & drop or click to browse. |
 | **Browse & Pull** | Share files to a network library; any peer can pull them on demand. |
 | **Text & Clipboard** | Send text, links, or clipboard content directly to a peer. |
+| **Peer Chat** | Have an in-session conversation with a connected peer without storing chat logs. |
 | **E2E Encrypted** | AES-256-GCM encryption in the browser. Files never touch the server. |
 | **Offline / PWA** | Received files saved locally (IndexedDB). Installable as a PWA. |
 | **Relay Fallback** | Auto-falls back to WS relay if WebRTC P2P fails (strict NAT, VPN). |
