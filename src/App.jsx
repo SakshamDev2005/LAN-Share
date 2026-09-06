@@ -1919,13 +1919,15 @@ function GlobalStyles() {
 
         /* Send area adjustments */
         .send-hint { font-size: 12px; padding: 8px 0; }
-        .chat-page { padding: 12px 10px 0; gap: 10px; }
+        .chat-page { padding: 12px 10px 0; gap: 10px; overflow-y: auto; }
         .chat-page-intro { gap: 8px; }
         .chat-page-intro h1 { font-size: 18px; }
         .chat-page-intro p { font-size: 11px; }
-        .chat-page-main { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
-        .chat-peer-picker { flex: 0 0 auto; max-height: 34%; }
-        .chat-page-conversation { flex: 1; min-height: 0; }
+        .chat-page-main { display: flex; flex-direction: column; gap: 8px; overflow: visible; }
+        .chat-page .panel { display: flex !important; }
+        .chat-peer-picker { flex: 0 0 clamp(180px, 32vh, 280px); min-height: 180px; max-height: none; }
+        .chat-peer-picker .peer-list { min-height: 0; overflow-y: auto; }
+        .chat-page-conversation { flex: 1 1 auto; min-height: 240px; }
       }
 
       /* ─── Very small screens (iPhone SE, etc.) ─── */
