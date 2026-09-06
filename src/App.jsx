@@ -362,6 +362,12 @@ const GUIDE_ARTICLES = [
     summary: "Switch tabs in the Share panel to send plain text, URLs, or your clipboard to a peer. Trust a device to allow clipboard requests from them.",
   },
   {
+    id: 6, icon: "🔐",
+    title: "Private Peer Chat",
+    tag: "New", tagColor: "green",
+    summary: "Chat is now available from the Chat tab. Talk privately with a connected peer over the encrypted session — messages stay between you and the selected peer and are not saved as chat logs.",
+  },
+  {
     id: 4, icon: "🔒",
     title: "End-to-End Encrypted",
     tag: "Security", tagColor: "amber",
