@@ -437,6 +437,7 @@ function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
         <span className="pc-os-icon">{peer.os?.icon ?? "💻"}</span>
         <div className="pc-name-group">
           <span className="pc-name">{peer.name}</span>
+          <span className="pc-device-name">{peer.deviceName || peer.name}</span>
         </div>
         <div className="pc-badges">
           <button className={`btn-trust ${isTrusted ? "trusted" : ""}`} onClick={handleTrustToggle} title={isTrusted ? "Trusted Device" : "Trust Device"}>
@@ -1637,6 +1638,7 @@ function GlobalStyles() {
       .pc-os-icon { font-size: 18px; flex-shrink: 0; }
       .pc-name-group { flex: 1; min-width: 0; }
       .pc-name { font-weight: 600; font-size: 12px; color: var(--text-bright); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pc-device-name { display: block; margin-top: 2px; color: var(--text-dim); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .pc-badges { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
       .badge-files { font-family: var(--font-mono); font-size: 9px; background: rgba(167,139,250,0.15); border: 1px solid rgba(167,139,250,0.3); color: var(--purple); padding: 1px 5px; border-radius: 3px; white-space: nowrap; }
       .badge-sel { font-family: var(--font-mono); font-size: 9px; background: rgba(0,229,160,0.15); border: 1px solid rgba(0,229,160,0.3); color: var(--green); padding: 1px 5px; border-radius: 3px; }

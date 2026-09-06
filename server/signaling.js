@@ -14,6 +14,7 @@ const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || null; // set to your Vercel
 // ─── Security constants ────────────────────────────────────────────────────────
 const MAX_PAYLOAD_BYTES   = 64 * 1024;   // 64 KB — rejects oversized messages
 const MAX_NAME_LENGTH     = 64;
+const MAX_DEVICE_NAME_LENGTH = 128;
 const MAX_UA_LENGTH       = 256;
 const MAX_SHARED_FILES    = 100;
 const MAX_FILENAME_LENGTH = 255;
@@ -131,7 +132,7 @@ wss.on("connection", (ws, req) => {
   peers.set(peerId, {
     ws,
     meta: {
-      name: "Unknown", userAgent: "", serverSeenIP,
+      name: "Unknown", deviceName: "", userAgent: "", serverSeenIP,
       os: null, browser: null, deviceType: null,
       localIPs: [], screen: null, hardware: null, sharedFiles: [],
       publicKeyB64: null, // ← ECDH P-256 public key, set on register
@@ -199,6 +200,7 @@ wss.on("connection", (ws, req) => {
             ...p.meta,
             v:            typeof msg.v === "number" ? msg.v : 0,
             name:         str(msg.name, MAX_NAME_LENGTH)       || "Unknown",
+            deviceName:   str(msg.deviceName, MAX_DEVICE_NAME_LENGTH),
             userAgent:    str(msg.userAgent, MAX_UA_LENGTH),
             // Accept only plain objects for structured fields; drop anything suspicious
             os:           (msg.os         && typeof msg.os === "object"         && !Array.isArray(msg.os))         ? { name: str(msg.os.name, 64), short: str(msg.os.short, 16), icon: str(msg.os.icon, 8) }         : null,

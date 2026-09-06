@@ -56,6 +56,7 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
       v:              1,
       roomId,
       name:           finalName,
+      deviceName:     info.displayName,
       userAgent:      info.userAgent,
       os:             info.os,
       browser:        info.browser,
@@ -187,6 +188,7 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
           name:           preferredNameRef.current && preferredNameRef.current !== "Unknown"
                             ? preferredNameRef.current
                             : info.displayName,
+          deviceName:     info.displayName,
           userAgent:      info.userAgent,
           os:             info.os,
           browser:        info.browser,
