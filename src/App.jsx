@@ -365,7 +365,7 @@ const GUIDE_ARTICLES = [
     id: 6, icon: "🔐",
     title: "Private Peer Chat",
     tag: "New", tagColor: "green",
-    summary: "Chat is now available from the Chat tab. Talk privately with a connected peer over the encrypted session — messages stay between you and the selected peer and are not saved as chat logs.",
+    summary: "Chat is now available from the Chat tab. Talk privately with every connected peer over the encrypted session — messages stay in this session and are not saved as chat logs.",
   },
   {
     id: 4, icon: "🔒",
@@ -435,10 +435,12 @@ function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
 
   return (
     <div className={`peer-card ${isSelected ? "selected" : ""}`}
-      onClick={() => onSelect(peer)} role="button" tabIndex={0}
-      aria-label={`Select peer: ${peer.name}`}
-      aria-pressed={isSelected}
-      onKeyDown={(e) => e.key === "Enter" && onSelect(peer)}>
+      onClick={onSelect ? () => onSelect(peer) : undefined}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      aria-label={onSelect ? `Select peer: ${peer.name}` : `Peer: ${peer.name}`}
+      aria-pressed={onSelect ? isSelected : undefined}
+      onKeyDown={onSelect ? (e) => e.key === "Enter" && onSelect(peer) : undefined}>
       <div className="pc-top">
         <span className="pc-os-icon">{peer.os?.icon ?? "💻"}</span>
         <div className="pc-name-group">
@@ -450,7 +452,7 @@ function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
             {isTrusted ? "🛡 Trusted" : "☆ Trust"}
           </button>
           {fileCount > 0 && <span className="badge-files">{fileCount} file{fileCount !== 1 ? "s" : ""}</span>}
-          {isSelected && <span className="badge-sel">✓</span>}
+          {onSelect && isSelected && <span className="badge-sel">✓</span>}
         </div>
       </div>
       <div className="pc-pills">
@@ -705,33 +707,53 @@ function SendPanel({ selectedPeer, onPayloads, status, onRequestClipboard }) {
   );
 }
 
-function ChatPanel({ selectedPeer, status, messages, onSend }) {
+function ChatPanel({ peer, status, messages, onSend, onSeen }) {
   const [draft, setDraft] = useState("");
-  const disabled = !selectedPeer || status !== "connected";
-  const peerMessages = messages.filter((message) => message.peerId === selectedPeer?.id);
+  const messagesEndRef = useRef(null);
+  const seenMessageIdsRef = useRef(new Set());
+  const disabled = status !== "connected";
+  const peerMessages = messages.filter((message) => message.peerId === peer.id);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [peerMessages.length]);
+
+  useEffect(() => {
+    for (const message of peerMessages) {
+      if (message.direction !== "incoming" || seenMessageIdsRef.current.has(message.id)) continue;
+      seenMessageIdsRef.current.add(message.id);
+      onSeen(peer, message.id);
+    }
+  }, [onSeen, peer, peerMessages]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     const text = draft.trim();
     if (disabled || !text) return;
     setDraft("");
-    await onSend(text);
+    await onSend(peer, text);
   };
 
   return (
     <div className="chat-panel">
       <div className="chat-heading">
-        {selectedPeer ? `Chat with ${selectedPeer.name}` : "Select a peer to chat"}
+        Chat with {peer.name}
       </div>
       <div className="chat-messages" aria-live="polite">
         {peerMessages.length === 0 ? (
-          <p className="chat-empty">Messages with this peer will appear here.</p>
+          <p className="chat-empty">
+            Messages with this peer will appear here.
+          </p>
         ) : peerMessages.map((message) => (
           <div key={message.id} className={`chat-message ${message.direction === "outgoing" ? "sent" : "received"}`}>
             <span className="chat-message-author">{message.direction === "outgoing" ? "You" : message.peerName}</span>
             <span className="chat-message-text">{message.text}</span>
+            {message.direction === "outgoing" && (
+              <span className="chat-message-status">{message.seen ? "Seen" : "Sent"}</span>
+            )}
           </div>
         ))}
+        <div ref={messagesEndRef} aria-hidden="true" />
       </div>
       <form className="chat-compose" onSubmit={handleSubmit}>
         <input
@@ -748,18 +770,18 @@ function ChatPanel({ selectedPeer, status, messages, onSend }) {
   );
 }
 
-function ChatPage({ peers, selectedPeer, onSelectPeer, trustedPeers, onToggleTrust, status, messages, onSend, onBack }) {
+function ChatPage({ peers, trustedPeers, onToggleTrust, status, messages, onSend, onSeen, onBack }) {
   return (
     <div className="chat-page">
       <div className="chat-page-intro">
         <button className="btn-sm" onClick={onBack}>← Transfer</button>
         <div>
           <h1>Private Peer Chat</h1>
-          <p>Talk directly with a connected LanShare peer. Messages stay in this session and are not saved as chat logs.</p>
+          <p>Talk directly with connected peers. Messages stay in this session and are not saved as chat logs.</p>
         </div>
       </div>
       <main className="chat-page-main">
-        <section className="panel chat-peer-picker" aria-label="Choose a peer to chat with">
+        <section className="panel chat-peer-picker" aria-label="Connected peers">
           <div className="panel-header">
             <span className="panel-title">PEERS</span>
             <span className="peer-count">{peers.length}</span>
@@ -769,17 +791,24 @@ function ChatPage({ peers, selectedPeer, onSelectPeer, trustedPeers, onToggleTru
           ) : (
             <div className="peer-list">
               {peers.map((peer) => (
-                <PeerCard key={peer.id} peer={peer}
-                  isSelected={selectedPeer?.id === peer.id}
-                  onSelect={onSelectPeer}
-                  isTrusted={trustedPeers.has(peer.id)}
-                  onToggleTrust={onToggleTrust} />
+                <div key={peer.id} style={{ position: "relative" }}>
+                  <PeerCard peer={peer}
+                    isTrusted={trustedPeers.has(peer.id)}
+                    onToggleTrust={onToggleTrust} />
+                </div>
               ))}
             </div>
           )}
         </section>
         <section className="panel chat-page-conversation">
-          <ChatPanel selectedPeer={selectedPeer} status={status} messages={messages} onSend={onSend} />
+          {peers.length === 0 ? (
+            <div className="chat-panel">
+              <div className="chat-heading">Waiting for peers</div>
+              <p className="chat-empty">Any connected peer will appear here with its own chat.</p>
+            </div>
+          ) : peers.map((peer) => (
+            <ChatPanel key={peer.id} peer={peer} status={status} messages={messages} onSend={onSend} onSeen={onSeen} />
+          ))}
         </section>
       </main>
     </div>
@@ -1070,6 +1099,17 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState([]);
   const chatMessageIdsRef = useRef(new Set());
 
+  const handleIncomingChat = useCallback((message) => {
+    if (!message?.id || chatMessageIdsRef.current.has(message.id)) return;
+    chatMessageIdsRef.current.add(message.id);
+    setChatMessages((prev) => [...prev, { ...message, direction: "incoming" }]);
+  }, []);
+
+  const handleChatSeen = useCallback((peer, messageId) => {
+    if (!peer || !messageId) return;
+    signalingRef.current?.({ type: "chat-seen", to: peer.id, messageId });
+  }, []);
+
   const navigatePage = useCallback((page) => {
     setActivePage(page);
     window.history.pushState({}, "", page === "app" ? "/" : `/${page}`);
@@ -1185,6 +1225,14 @@ export default function App() {
         setPendingClipboardRequests(prev => [...prev, msg]);
       }
       return;
+    } else if (msg.type === "chat-seen") {
+      if (!msg.messageId) return;
+      setChatMessages((prev) => prev.map((message) =>
+        message.id === msg.messageId && message.direction === "outgoing"
+          ? { ...message, seen: true }
+          : message
+      ));
+      return;
     }
     webrtcHandlerRef.current?.(msg);
   }, []);
@@ -1204,26 +1252,7 @@ export default function App() {
   useEffect(() => { signalingRef.current = (obj) => send(obj); }, [send]);
 
   const { handleSignalingMessage, handleBinaryMessage, sendPayload, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
-    useWebRTC(myId, signalingRef, wsRef, myKeyPair);
-
-  useEffect(() => {
-    const incomingMessages = transfers.filter((transfer) =>
-      transfer.direction === "incoming" && transfer.payloadType === "chat" && transfer.status === "done" && transfer.textData && transfer._peerId
-    );
-    const newMessages = incomingMessages
-      .filter((transfer) => !chatMessageIdsRef.current.has(transfer.id))
-      .map((transfer) => {
-        chatMessageIdsRef.current.add(transfer.id);
-        return {
-          id: transfer.id,
-          peerId: transfer._peerId,
-          peerName: transfer.peerName,
-          direction: "incoming",
-          text: transfer.textData,
-        };
-      });
-    if (newMessages.length) setChatMessages((prev) => [...prev, ...newMessages]);
-  }, [transfers]);
+    useWebRTC(myId, signalingRef, wsRef, myKeyPair, handleIncomingChat);
 
   useEffect(() => { sendPayloadRef.current = sendPayload; }, [sendPayload]);
   useEffect(() => { webrtcHandlerRef.current = handleSignalingMessage; }, [handleSignalingMessage]);
@@ -1296,18 +1325,18 @@ export default function App() {
     }
   }, [selectedPeer, sendPayload]);
 
-  const handleChatSend = useCallback(async (text) => {
-    if (!selectedPeer) return;
+  const handleChatSend = useCallback(async (peer, text) => {
+    if (!peer) return;
     const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setChatMessages((prev) => [...prev, {
       id,
-      peerId: selectedPeer.id,
-      peerName: selectedPeer.name,
+      peerId: peer.id,
+      peerName: peer.name,
       direction: "outgoing",
       text,
     }]);
-    await sendPayload(selectedPeer.id, selectedPeer.name, { type: "chat", name: "Chat message", data: text });
-  }, [selectedPeer, sendPayload]);
+    await sendPayload(peer.id, peer.name, { type: "chat", name: "Chat message", data: text });
+  }, [handleIncomingChat, sendPayload]);
 
   const shareTransfers = transfers.filter((transfer) => transfer.payloadType !== "chat");
 
@@ -1334,9 +1363,10 @@ export default function App() {
         <GlobalStyles />
         <div className="app">
           <Navbar activePage={activePage} onNavigate={navigatePage} onOpenFeedback={() => setShowFeedback(true)} />
-          <ChatPage peers={peers} selectedPeer={selectedPeer} onSelectPeer={setSelectedPeer}
+          <ChatPage peers={peers}
             trustedPeers={trustedPeers} onToggleTrust={toggleTrust} status={status}
-            messages={chatMessages} onSend={handleChatSend} onBack={() => navigatePage("app")} />
+            messages={chatMessages} onSend={handleChatSend} onSeen={handleChatSeen}
+            onBack={() => navigatePage("app")} />
           {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
         </div>
       </>
@@ -1728,6 +1758,7 @@ function GlobalStyles() {
       .chat-message.sent { align-self: flex-end; border-color: rgba(0,229,160,0.28); background: rgba(0,229,160,0.06); }
       .chat-message-author { font-family: var(--font-mono); font-size: 9px; color: var(--text-dim); }
       .chat-message-text { color: var(--text-bright); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .chat-message-status { align-self: flex-end; font-family: var(--font-mono); font-size: 9px; color: var(--text-dim); }
       .chat-compose { display: flex; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
       .chat-input { flex: 1; min-width: 0; background: var(--bg3); border: 1px solid var(--border-bright); color: var(--text-bright); padding: 8px 9px; border-radius: var(--radius); font: 12px var(--font-sans); outline: none; }
       .chat-input:focus { border-color: var(--green); }

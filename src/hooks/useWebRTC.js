@@ -75,7 +75,7 @@ const AUTO_CLEAR_MS = 60_000;
 // Speed UI tick interval (ms)
 const SPEED_TICK_MS = 300;
 
-export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
+export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) {
   const pcsRef           = useRef(new Map()); // peerId → RTCPeerConnection
   // Receive state, keyed by base transferId (not channel label) so that all
   // parallel segments share the same pre-allocated Uint8Array.
@@ -104,7 +104,9 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
   const peerKeysRef      = useRef(new Map()); // peerId → AES-256-GCM CryptoKey
   const peerTransportRef = useRef(new Map()); // peerId → "direct"|"stun"|"turn"|"relay"|"unknown"
   const myKeyPairRef     = useRef(myKeyPair);  // always current without re-creating callbacks
+  const onIncomingChatRef = useRef(onIncomingChat);
   useEffect(() => { myKeyPairRef.current = myKeyPair; }, [myKeyPair]);
+  useEffect(() => { onIncomingChatRef.current = onIncomingChat; }, [onIncomingChat]);
 
   const [transfers, setTransfers] = useState([]);
 
@@ -302,6 +304,14 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
             updateTransfer(transferId, { 
               status: "done", progress: 100, textData: text, payloadType: state.meta.payloadType, speed: 0 
             });
+            if (state.meta.payloadType === "chat") {
+              onIncomingChatRef.current?.({
+                id: transferId,
+                peerId: state.peerId,
+                peerName,
+                text,
+              });
+            }
             scheduleAutoClear(transferId);
           } else {
             const blob = new Blob([finalBuffer], { type: state.meta.mimeType });
@@ -755,6 +765,14 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair) {
           updateTransfer(transferId, { 
             status: "done", progress: 100, textData: text, payloadType: meta.payloadType, speed: 0 
           });
+          if (meta.payloadType === "chat") {
+            onIncomingChatRef.current?.({
+              id: transferId,
+              peerId: meta.from,
+              peerName: meta.fromName || meta.from || "Peer",
+              text,
+            });
+          }
           scheduleAutoClear(transferId);
         } else {
           const blob = new Blob([finalBuffer], { type: meta.mimeType });

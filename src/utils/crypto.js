@@ -62,16 +62,13 @@ export async function deriveSharedKey(myPrivateKey, theirPublicKeyB64) {
     []
   );
 
-  // ECDH → raw shared secret
-  const ecdhSecret = await s.deriveKey(
+  // ECDH → raw shared secret. HKDF base keys must be non-extractable, so
+  // derive the ECDH bytes directly instead of creating an extractable HKDF key.
+  const ecdhRaw = await s.deriveBits(
     { name: "ECDH", public: theirPub },
     myPrivateKey,
-    { name: "HKDF" },
-    true,
-    ["deriveKey", "deriveBits"]
+    256
   );
-
-  const ecdhRaw = await s.exportKey("raw", ecdhSecret);
 
   const hkdfKey = await s.importKey(
     "raw",

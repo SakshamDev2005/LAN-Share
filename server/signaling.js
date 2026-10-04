@@ -249,6 +249,7 @@ wss.on("connection", (ws, req) => {
         break;
 
       case "clipboard-request":
+      case "chat-seen":
         if (isRateLimited(serverSeenIP)) return;
         if (typeof msg.to === "string" && msg.to.length === 36) {
           route(peerId, msg.to, msg);
