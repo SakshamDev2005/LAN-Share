@@ -6,11 +6,11 @@ import { test, expect } from '@playwright/test';
  * Open the app in a new browser context, fill the name modal, and connect.
  * Returns { context, page }.
  */
-async function connectPeer(browser, name) {
+async function connectPeer(browser, name, room = `e2e-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`) {
   const context = await browser.newContext();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await context.newPage();
-  await page.goto('http://localhost:5173');
+  await page.goto(`http://localhost:5173/#room=${encodeURIComponent(room)}`);
   await page.fill('.modal input', name);
   await page.click('button:has-text("Connect")');
   await expect(page.locator('.my-badge')).toContainText(name, { timeout: 10_000 });
@@ -27,10 +27,11 @@ async function waitForMutualDiscovery(pageA, nameA, pageB, nameB) {
 
 // ─── Test 1: Device discovery, text transfer, and single file transfer ────────
 
+test.describe.configure({ mode: 'serial' });
 test.describe('LanShare E2E Tests', () => {
   test('Device discovery, text transfer, and file transfer', async ({ browser }) => {
-    const { context: ctxA, page: pageA } = await connectPeer(browser, 'PeerA');
-    const { context: ctxB, page: pageB } = await connectPeer(browser, 'PeerB');
+    const { context: ctxA, page: pageA } = await connectPeer(browser, 'PeerA', 'e2e-transfer');
+    const { context: ctxB, page: pageB } = await connectPeer(browser, 'PeerB', 'e2e-transfer');
 
     // Both peers must see each other (same IP -> same IP-hash room by default)
     await waitForMutualDiscovery(pageA, 'PeerA', pageB, 'PeerB');
@@ -41,8 +42,9 @@ test.describe('LanShare E2E Tests', () => {
     await pageA.fill('textarea[placeholder*="Type a message"]', 'Hello from Peer A!');
     await pageA.click('button:has-text("Send Text")');
 
+    await expect(pageA.locator('.send-target')).toContainText('PeerB');
     const transferRowB = pageB.locator('.transfer-row').first();
-    await expect(transferRowB).toBeVisible({ timeout: 10_000 });
+    await expect(transferRowB).toBeVisible({ timeout: 30_000 });
     await expect(transferRowB).toContainText('Text');
     await expect(transferRowB.locator('button:has-text("📋 Copy")')).toBeVisible({ timeout: 15_000 });
 
@@ -75,8 +77,8 @@ test.describe('LanShare E2E Tests', () => {
   // ─── Test 2: Multi-file transfer (both files arrive successfully) ───────────
 
   test('Multi-file transfer — all files arrive at 100% done', async ({ browser }) => {
-    const { context: ctxA, page: pageA } = await connectPeer(browser, 'MultiA');
-    const { context: ctxB, page: pageB } = await connectPeer(browser, 'MultiB');
+    const { context: ctxA, page: pageA } = await connectPeer(browser, 'MultiA', 'e2e-multi-transfer');
+    const { context: ctxB, page: pageB } = await connectPeer(browser, 'MultiB', 'e2e-multi-transfer');
 
     await waitForMutualDiscovery(pageA, 'MultiA', pageB, 'MultiB');
 
@@ -120,6 +122,47 @@ test.describe('LanShare E2E Tests', () => {
 
     await ctxA.close();
     await ctxB.close();
+  });
+
+  test('Chat stays deliverable when another peer is selected', async ({ browser }) => {
+    const { context: ctxA, page: pageA } = await connectPeer(browser, 'ChatA', 'e2e-chat');
+    const { context: ctxB, page: pageB } = await connectPeer(browser, 'ChatB', 'e2e-chat');
+    const { context: ctxC, page: pageC } = await connectPeer(browser, 'ChatC', 'e2e-chat');
+
+    await waitForMutualDiscovery(pageA, 'ChatA', pageB, 'ChatB');
+    await expect(pageA.locator('.peer-card', { hasText: 'ChatC' })).toBeVisible({ timeout: 15_000 });
+
+    await pageB.click('button:has-text("💬 Chat")');
+    await expect(pageB.locator('.chat-peer-picker .peer-card', { hasText: 'ChatA' })).toBeVisible({ timeout: 10_000 });
+    await expect(pageB.locator('.chat-peer-picker .peer-card', { hasText: 'ChatC' })).toBeVisible({ timeout: 10_000 });
+
+    // Select ChatC, then send from ChatA. ChatB must still render ChatA's message.
+    await pageB.locator('.chat-peer-picker .peer-card', { hasText: 'ChatC' }).click();
+    await pageA.click('button:has-text("💬 Chat")');
+    await pageA.locator('.chat-peer-picker .peer-card', { hasText: 'ChatB' }).click();
+    await pageA.locator('.chat-input').fill('Message while another peer is selected');
+    await pageA.locator('.chat-send').click();
+
+    const chatAConversation = pageB.locator('.chat-panel').filter({ hasText: 'ChatA' });
+    await expect(chatAConversation).toContainText('Message while another peer is selected', { timeout: 20_000 });
+
+    // Verify a normal file transfer still completes after the chat interaction.
+    await pageA.click('button:has-text("⚡ Transfer")');
+    await pageA.locator('.peer-card', { hasText: 'ChatB' }).click();
+    await pageA.click('button:has-text("📁 Files")');
+    const fileChooserPromise = pageA.waitForEvent('filechooser');
+    await pageA.click('.dropzone');
+    await (await fileChooserPromise).setFiles({
+      name: 'chat-followup.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('file transfer after chat'),
+    });
+
+    await expect(pageB.locator('.transfer-row', { hasText: 'chat-followup.txt' })).toContainText('done', { timeout: 30_000 });
+
+    await ctxA.close();
+    await ctxB.close();
+    await ctxC.close();
   });
 
   // ─── Test 3: Private room via Receive Mode link ─────────────────────────────

@@ -368,6 +368,12 @@ const GUIDE_ARTICLES = [
     summary: "Chat is now available from the Chat tab. Talk privately with every connected peer over the encrypted session — messages stay in this session and are not saved as chat logs.",
   },
   {
+    id: 7, icon: "🤝",
+    title: "Chat Connection Checklist",
+    tag: "Important", tagColor: "amber",
+    summary: "The sender selects the recipient and sends the message. The recipient does not have to select the sender, but their LanShare tab must be open and Connected so it can receive and accept the incoming peer connection. If the receiving app is closed, disconnected, or the browser blocks the connection, there is nowhere for the direct P2P message to go. Keep both users connected, then retry.",
+  },
+  {
     id: 4, icon: "🔒",
     title: "End-to-End Encrypted",
     tag: "Security", tagColor: "amber",
@@ -771,6 +777,15 @@ function ChatPanel({ peer, status, messages, onSend, onSeen }) {
 }
 
 function ChatPage({ peers, trustedPeers, onToggleTrust, status, messages, onSend, onSeen, onBack }) {
+  const [selectedPeerId, setSelectedPeerId] = useState(null);
+
+  useEffect(() => {
+    if (selectedPeerId && peers.some((peer) => peer.id === selectedPeerId)) return;
+    setSelectedPeerId(peers[0]?.id ?? null);
+  }, [peers, selectedPeerId]);
+
+  const selectedPeer = peers.find((peer) => peer.id === selectedPeerId) ?? null;
+
   return (
     <div className="chat-page">
       <div className="chat-page-intro">
@@ -779,6 +794,9 @@ function ChatPage({ peers, trustedPeers, onToggleTrust, status, messages, onSend
           <h1>Private Peer Chat</h1>
           <p>Talk directly with connected peers. Messages stay in this session and are not saved as chat logs.</p>
         </div>
+      </div>
+      <div className="chat-connection-guide" role="note">
+        <strong>Before chatting:</strong> the sender selects the recipient. The recipient does not need to select back to see the message, but must keep this app open, stay <strong>Connected</strong>, and accept any browser connection prompt. If either side is disconnected, the direct P2P message cannot be delivered.
       </div>
       <main className="chat-page-main">
         <section className="panel chat-peer-picker" aria-label="Connected peers">
@@ -793,6 +811,8 @@ function ChatPage({ peers, trustedPeers, onToggleTrust, status, messages, onSend
               {peers.map((peer) => (
                 <div key={peer.id} style={{ position: "relative" }}>
                   <PeerCard peer={peer}
+                    isSelected={peer.id === selectedPeerId}
+                    onSelect={(selected) => setSelectedPeerId(selected.id)}
                     isTrusted={trustedPeers.has(peer.id)}
                     onToggleTrust={onToggleTrust} />
                 </div>
@@ -807,7 +827,9 @@ function ChatPage({ peers, trustedPeers, onToggleTrust, status, messages, onSend
               <p className="chat-empty">Any connected peer will appear here with its own chat.</p>
             </div>
           ) : peers.map((peer) => (
-            <ChatPanel key={peer.id} peer={peer} status={status} messages={messages} onSend={onSend} onSeen={onSeen} />
+            <div key={peer.id} className={peer.id === selectedPeer?.id ? "chat-conversation-selected" : "chat-conversation-peer"}>
+              <ChatPanel peer={peer} status={status} messages={messages} onSend={onSend} onSeen={onSeen} />
+            </div>
           ))}
         </section>
       </main>
@@ -1768,6 +1790,8 @@ function GlobalStyles() {
       .chat-page-intro { display: flex; align-items: flex-start; gap: 14px; max-width: 1080px; width: 100%; margin: 0 auto; }
       .chat-page-intro h1 { margin: 0; color: var(--text-bright); font-size: 22px; }
       .chat-page-intro p { margin: 4px 0 0; color: var(--text-dim); font-size: 12px; }
+      .chat-connection-guide { width: 100%; max-width: 1080px; margin: -4px auto 0; padding: 10px 12px; border: 1px solid rgba(245,166,35,0.35); border-radius: var(--radius); background: rgba(245,166,35,0.08); color: var(--text-dim); font-size: 11px; line-height: 1.5; }
+      .chat-connection-guide strong { color: var(--amber); }
       .chat-page-main { flex: 1; min-height: 0; width: 100%; max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 12px; }
       .chat-peer-picker, .chat-page-conversation { min-height: 0; }
       .chat-page-conversation { display: flex; }

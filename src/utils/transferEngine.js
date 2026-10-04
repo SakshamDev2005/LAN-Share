@@ -227,15 +227,17 @@ export function makeSpeedTracker() {
  * Decide how many parallel RTCDataChannels to use for a transfer.
  * Directly inspired by aria2 --max-connection-per-server.
  *
- *  < 6 MB  → 2 streams
- *  6–12 MB → 4 streams
- *  12–18 MB → 6 streams
- *  ≥ 18 MB → 8 streams
+ * Direct LAN connections can safely use more streams after ICE confirms a
+ * direct path. STUN/TURN/unknown paths retain the conservative profile.
+ *
+ * Conservative: < 1 MB → 1, < 6 MB → 2, < 12 MB → 4, < 18 MB → 6, else 8.
+ * Direct LAN:    < 1 MB → 1, < 6 MB → 4, < 12 MB → 6, < 18 MB → 8, else 12.
  */
-export function streamCount(fileSize) {
+export function streamCount(fileSize, transport = "unknown") {
+  const direct = transport === "direct";
   if (fileSize <   1 * 1024 * 1024) return 1;
-  if (fileSize <   6 * 1024 * 1024) return 2;
-  if (fileSize <  12 * 1024 * 1024) return 4;
-  if (fileSize <  18 * 1024 * 1024) return 6;
-  return 8;
+  if (fileSize <   6 * 1024 * 1024) return direct ? 4 : 2;
+  if (fileSize <  12 * 1024 * 1024) return direct ? 6 : 4;
+  if (fileSize <  18 * 1024 * 1024) return direct ? 8 : 6;
+  return direct ? 12 : 8;
 }

@@ -4,10 +4,15 @@ import { generateKeyPair, keyFingerprint } from "../utils/crypto.js";
 import { getOrCreateIdentity } from "../utils/identity.js";
 
 const PING_INTERVAL_MS = 25_000; // keep-alive ping every 25s
+const RECONNECT_BASE_DELAY_MS = 1_000;
+const RECONNECT_MAX_DELAY_MS = 10_000;
 
 export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessage) {
   const wsRef = useRef(null);
   const pingRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const reconnectAttemptRef = useRef(0);
+  const mountedRef = useRef(false);
   const identityRef = useRef(null);
   const [status, setStatus] = useState("disconnected");
   const [myId, setMyId] = useState(null);
@@ -35,6 +40,13 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
 
   const stopPing = useCallback(() => {
     if (pingRef.current) { clearInterval(pingRef.current); pingRef.current = null; }
+  }, []);
+
+  const stopReconnect = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
   }, []);
 
   // ── sendRegister: (re-)send a register message on the already-open socket ──
@@ -80,6 +92,8 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
   // connect is stable (no deps that change) — reads everything via refs
   const connect = useCallback(async () => {
     stopPing();
+    stopReconnect();
+    if (!mountedRef.current) return;
     if (wsRef.current) {
       wsRef.current.onclose = null; // prevent stale handler firing
       wsRef.current.close();
@@ -92,11 +106,13 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
       identityRef.current = await getOrCreateIdentity();
       setMyDeviceId(identityRef.current.deviceId);
     }
+    if (!mountedRef.current) return;
 
     const ws = new WebSocket(serverUrlRef.current);
     wsRef.current = ws;
 
     ws.onopen = () => {
+      reconnectAttemptRef.current = 0;
       setStatus("connected");
       // Send a ping frame every 25s to keep the connection alive through
       // proxies and cloud load balancers that close idle WebSockets
@@ -106,9 +122,21 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
     };
 
     ws.onclose = () => {
+      if (wsRef.current !== ws || !mountedRef.current) return;
       stopPing();
       setStatus("disconnected");
       setMyId(null);
+      onMessageRef.current?.({ type: "peer-list", peers: [] });
+
+      const delay = Math.min(
+        RECONNECT_MAX_DELAY_MS,
+        RECONNECT_BASE_DELAY_MS * (2 ** reconnectAttemptRef.current)
+      );
+      reconnectAttemptRef.current += 1;
+      reconnectTimerRef.current = setTimeout(() => {
+        reconnectTimerRef.current = null;
+        connect();
+      }, delay);
     };
 
     ws.onerror = () => {
@@ -150,6 +178,9 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
         // React state setters that would trigger a re-render until after we've
         // sent the register message, to avoid tearing down the WS mid-handshake.
         const info = await collectDeviceInfo();
+        if (wsRef.current !== ws || ws.readyState !== WebSocket.OPEN || !mountedRef.current) {
+          return;
+        }
         deviceInfoRef.current = info;
 
         // ── Room assignment logic ────────────────────────────────────────
@@ -212,16 +243,20 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
 
       onMessageRef.current(msg);
     };
-  }, [stopPing]); // stable — no serverUrl/preferredName in deps
+  }, [stopPing, stopReconnect]); // stable — no serverUrl/preferredName in deps
 
   // Only connect once on mount (or when connect ref changes, which it won't)
   useEffect(() => {
+    mountedRef.current = true;
     connect();
     return () => {
+      mountedRef.current = false;
+      stopReconnect();
       stopPing();
+      if (wsRef.current) wsRef.current.onclose = null;
       wsRef.current?.close();
     };
-  }, [connect, stopPing]);
+  }, [connect, stopPing, stopReconnect]);
 
   const send = useCallback((obj) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {

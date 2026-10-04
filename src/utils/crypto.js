@@ -26,7 +26,7 @@ export async function generateKeyPair() {
   const pair = await subtle().generateKey(
     { name: "ECDH", namedCurve: "P-256" },
     false,        // privateKey is NOT extractable
-    ["deriveKey"]
+    ["deriveBits"]
   );
 
   // Export public key as raw bytes (65 bytes: 0x04 || X || Y)

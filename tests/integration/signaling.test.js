@@ -70,6 +70,11 @@ test("signaling routes only within the registered room", async () => {
 
     const peerC = await connect("room-a", "C");
     peers.push(peerC);
+    const updatedPeerList = await nextMessage(peerA.ws, "peer-list");
+    assert.deepEqual(
+      updatedPeerList.peers.map((peer) => peer.name).sort(),
+      ["A", "C"]
+    );
     peerA.ws.send(JSON.stringify({ type: "offer", to: peerC.id, offer: { type: "offer" } }));
     const routed = await nextMessage(peerC.ws, "offer");
     assert.equal(routed.type, "offer");

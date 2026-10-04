@@ -98,6 +98,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
   // / "completed") no new offers are needed — new data channels open directly
   // on the existing connection, so we skip negotiation entirely.
   const negotiationLockRef = useRef(new Map()); // peerId → Promise (tail of chain)
+  const sendQueueRef       = useRef(new Map()); // peerId → Promise (tail of transfer queue)
   const pcConnectedRef     = useRef(new Set());  // peerId's whose PC is connected
   const sharedFilesRef   = useRef(new Map()); // fileId → File
   const cancelledRef     = useRef(new Set()); // set of cancelled transferIds
@@ -448,7 +449,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
   }, [setupDataChannel, signalingRef, scheduleAutoClear]);
 
   // ─── Core payload sender (Files, Text, Links, Clipboard) ────────────────────────
-  const sendPayload = useCallback(async (peerId, peerName, payload, existingTransferId) => {
+  const sendPayloadNow = useCallback(async (peerId, peerName, payload, existingTransferId) => {
     // payload: { type: "file"|"text"|"link"|"clipboard", name: string, data: File|string }
     const transferId = existingTransferId || `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const speedTracker = makeSpeedTracker();
@@ -531,7 +532,8 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     const wireSize = wireBuffer.byteLength;
 
     // ── 4. Parallel streams ─────────────────────────────────────────────────────────────
-    const nStreams = streamCount(wireSize);
+    const transport = peerTransportRef.current.get(peerId) ?? "unknown";
+    const nStreams = streamCount(wireSize, transport);
     const segSize  = Math.ceil(wireSize / nStreams);
 
     const pc = getOrCreatePC(peerId, peerName);
@@ -578,6 +580,11 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
             reject(new Error("cancelled"));
             return;
           }
+
+          // A data channel can only open after the peer connection is usable.
+          // Mark it connected here so the next queued transfer reuses this
+          // connection instead of starting a competing offer immediately.
+          pcConnectedRef.current.add(peerId);
 
           // Send metadata first
           channel.send(JSON.stringify(meta));
@@ -703,6 +710,28 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       scheduleAutoClear(transferId);
     }
   }, [getOrCreatePC, setupDataChannel, addTransfer, updateTransfer, scheduleAutoClear, signalingRef]);
+
+  // Serialize complete outbound transfers per peer. This keeps multiple files
+  // selected together (or requested while a push is active) from sharing the
+  // same negotiation/data-channel window.
+  const sendPayload = useCallback((peerId, peerName, payload, existingTransferId) => {
+    const previous = sendQueueRef.current.get(peerId) ?? Promise.resolve();
+    const current = previous
+      .catch((error) => {
+        console.error("[WebRTC] Queued transfer failed:", error);
+      })
+      .then(() => sendPayloadNow(peerId, peerName, payload, existingTransferId));
+
+    sendQueueRef.current.set(peerId, current);
+    current.finally(() => {
+      if (sendQueueRef.current.get(peerId) === current) {
+        sendQueueRef.current.delete(peerId);
+      }
+    }).catch(() => {
+      // The transfer itself reports its failure in the transfer list.
+    });
+    return current;
+  }, [sendPayloadNow]);
 
   // ─── WebSocket relay receiver ─────────────────────────────────────────────
   // Handles relay-meta / relay-chunk signaling messages and binary frames.
