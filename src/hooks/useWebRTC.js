@@ -9,47 +9,24 @@ import {
 } from "../utils/transferEngine.js";
 import { sendViaRelay, createRelayReceiver } from "../utils/wsRelay.js";
 import { saveReceivedFile } from "../utils/idb.js";
-import { deriveSharedKey, encryptBuffer, decryptBuffer } from "../utils/crypto.js";
-
-const ICE_SERVERS = [
-  // STUN — tried first, enables direct P2P or simple NAT traversal (free, no relay)
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-  // TURN — fallback relay when STUN fails (different networks, strict NAT, VPN)
-  // Credentials are read from build-time env vars (VITE_TURN_USER / VITE_TURN_CRED).
-  // Fallback to the Open Relay free tier for local dev — replace with your own in production.
-  ...((import.meta.env?.VITE_TURN_USER && import.meta.env?.VITE_TURN_CRED) ? [
-    {
-      urls: "turn:openrelay.metered.ca:80",
-      username: import.meta.env.VITE_TURN_USER,
-      credential: import.meta.env.VITE_TURN_CRED,
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443",
-      username: import.meta.env.VITE_TURN_USER,
-      credential: import.meta.env.VITE_TURN_CRED,
-    },
-    {
-      urls: "turns:openrelay.metered.ca:443",
-      username: import.meta.env.VITE_TURN_USER,
-      credential: import.meta.env.VITE_TURN_CRED,
-    },
-  ] : [
-    // Dev-only fallback: Open Relay free tier (not for production use)
-    { urls: "turn:openrelay.metered.ca:80",   username: "openrelayproject", credential: "openrelayproject" },
-    { urls: "turn:openrelay.metered.ca:443",  username: "openrelayproject", credential: "openrelayproject" },
-    { urls: "turns:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
-  ]),
-];
+import { deriveSharedKey, encryptBuffer, decryptBuffer, sha256Buffer } from "../utils/crypto.js";
+import { getIceServers, invalidateTurnCache } from "../utils/turnCredentials.js";
+import { onNetworkChange, showTransferNotification, isNative } from "../utils/capacitor.js";
 
 // When VITE_FORCE_RELAY=true, restrict ICE to TURN-only (useful for testing TURN credentials)
 const FORCE_RELAY = import.meta.env?.VITE_FORCE_RELAY === "true";
 
+// Auto-clear completed/errored/cancelled transfers after this many ms
+const AUTO_CLEAR_MS = 60_000;
+
+// Speed UI tick interval (ms)
+const SPEED_TICK_MS = 300;
+
+// Large-file streaming threshold: files above this are read in slices instead
+// of a single arrayBuffer() call, keeping peak RAM usage bounded.
+const STREAMING_THRESHOLD = 256 * 1024 * 1024; // 256 MB
+
 // ─── Transport classification ─────────────────────────────────────────────────
-/**
- * Inspect the active candidate-pair stats to determine how the connection
- * was established: direct LAN, STUN-assisted, TURN-relayed, or unknown.
- */
 async function classifyTransport(pc) {
   try {
     const stats = await pc.getStats();
@@ -69,43 +46,42 @@ async function classifyTransport(pc) {
   return "unknown";
 }
 
-// Auto-clear completed/errored/cancelled transfers after this many ms
-const AUTO_CLEAR_MS = 60_000;
+// ─── Streaming file read helpers ──────────────────────────────────────────────
 
-// Speed UI tick interval (ms)
-const SPEED_TICK_MS = 300;
+/**
+ * Read a File in fixed-size slices without loading the whole thing into RAM.
+ * Returns an AsyncGenerator that yields ArrayBuffer chunks of `sliceSize` bytes.
+ */
+async function* readFileInSlices(file, sliceSize = CHUNK_SIZE) {
+  let offset = 0;
+  while (offset < file.size) {
+    const slice = file.slice(offset, offset + sliceSize);
+    yield await slice.arrayBuffer();
+    offset += sliceSize;
+  }
+}
+
+/**
+ * Read an entire File into a single ArrayBuffer.
+ * Used for files below STREAMING_THRESHOLD and for text/clipboard payloads.
+ */
+async function readFileBuffer(file) {
+  return file.arrayBuffer();
+}
 
 export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) {
-  const pcsRef           = useRef(new Map()); // peerId → RTCPeerConnection
-  // Receive state, keyed by base transferId (not channel label) so that all
-  // parallel segments share the same pre-allocated Uint8Array.
-  // Shape: transferId → {
-  //   meta, buf: Uint8Array, received: number, streamsLeft: number,
-  //   transferId, speedTracker
-  // }
-  const recvStateRef     = useRef(new Map());
+  const pcsRef             = useRef(new Map()); // peerId → RTCPeerConnection
+  const recvStateRef       = useRef(new Map()); // transferId → receive state
+  const negotiationLockRef = useRef(new Map()); // peerId → Promise tail
+  const sendQueueRef       = useRef(new Map()); // peerId → Promise tail
+  const pcConnectedRef     = useRef(new Set());
+  const sharedFilesRef     = useRef(new Map()); // fileId → File
+  const cancelledRef       = useRef(new Set());
+  const peerKeysRef        = useRef(new Map()); // peerId → AES-256-GCM CryptoKey
+  const peerTransportRef   = useRef(new Map()); // peerId → transport string
+  const myKeyPairRef       = useRef(myKeyPair);
+  const onIncomingChatRef  = useRef(onIncomingChat);
 
-  // ── Per-peer negotiation lock ─────────────────────────────────────────────
-  // RTCPeerConnection has a strict signaling state machine: you cannot call
-  // setRemoteDescription while a previous offer/answer exchange is still in
-  // flight.  When multiple files are sent to the same peer simultaneously each
-  // sendPayload call creates data channels on the SAME PC and then tries to
-  // createOffer — the second one corrupts the first negotiation.
-  //
-  // Fix: serialize every offer/answer round-trip through a promise chain keyed
-  // by peerId.  Each caller appends to the tail of the chain, so negotiations
-  // run one at a time per peer.  Once the PC is fully connected (ICE "connected"
-  // / "completed") no new offers are needed — new data channels open directly
-  // on the existing connection, so we skip negotiation entirely.
-  const negotiationLockRef = useRef(new Map()); // peerId → Promise (tail of chain)
-  const sendQueueRef       = useRef(new Map()); // peerId → Promise (tail of transfer queue)
-  const pcConnectedRef     = useRef(new Set());  // peerId's whose PC is connected
-  const sharedFilesRef   = useRef(new Map()); // fileId → File
-  const cancelledRef     = useRef(new Set()); // set of cancelled transferIds
-  const peerKeysRef      = useRef(new Map()); // peerId → AES-256-GCM CryptoKey
-  const peerTransportRef = useRef(new Map()); // peerId → "direct"|"stun"|"turn"|"relay"|"unknown"
-  const myKeyPairRef     = useRef(myKeyPair);  // always current without re-creating callbacks
-  const onIncomingChatRef = useRef(onIncomingChat);
   useEffect(() => { myKeyPairRef.current = myKeyPair; }, [myKeyPair]);
   useEffect(() => { onIncomingChatRef.current = onIncomingChat; }, [onIncomingChat]);
 
@@ -122,10 +98,6 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
   }, []);
 
   // ─── E2E key management ────────────────────────────────────────────────────
-  /**
-   * Derive and cache a shared AES-256-GCM key for peerId.
-   * Safe to call multiple times — returns cached key on subsequent calls.
-   */
   const ensurePeerKey = useCallback(async (peerId, theirPublicKeyB64) => {
     if (peerKeysRef.current.has(peerId)) return peerKeysRef.current.get(peerId);
     const kp = myKeyPairRef.current;
@@ -140,10 +112,6 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     }
   }, []);
 
-  /**
-   * Called by App whenever the peer list changes.
-   * Pre-derives shared keys so encryption is ready before the next transfer.
-   */
   const onPeersUpdated = useCallback(async (peers) => {
     for (const peer of peers) {
       if (peer.publicKeyB64 && !peerKeysRef.current.has(peer.id)) {
@@ -152,8 +120,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     }
   }, [ensurePeerKey]);
 
-  // ─── Speed UI tick ────────────────────────────────────────────────────────────
-  // Every SPEED_TICK_MS we read all active trackers and push speed into state.
+  // ─── Speed UI tick ─────────────────────────────────────────────────────────
   useEffect(() => {
     const interval = setInterval(() => {
       setTransfers((prev) => {
@@ -171,28 +138,43 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     return () => clearInterval(interval);
   }, []);
 
-  // ─── Single-channel receiver setup ──────────────────────────────────────────
-  // For a parallel transfer, each segment arrives on its own channel.
-  // The channel label encodes: "<transferId>:<segIndex>:<segStart>:<segEnd>"
-  // For backwards-compatible single-stream sends the label is just transferId.
+  // ─── Capacitor network-change → ICE restart ───────────────────────────────
+  // On Android, switching between Wi-Fi and mobile data invalidates all ICE
+  // candidates. We detect this via onNetworkChange and restart every active PC.
+  // invalidateTurnCache() forces a fresh credential fetch on the next connection.
+  useEffect(() => {
+    const cleanup = onNetworkChange(({ connected, connectionType }) => {
+      if (!connected) return; // went offline — wait for reconnection
+
+      console.info(`[Network] Change detected on ${isNative() ? "native" : "web"}: ${connectionType} — restarting ICE`);
+      invalidateTurnCache();
+
+      for (const [peerId, pc] of pcsRef.current) {
+        try {
+          pc.restartIce();
+          console.info(`[ICE] Restarted for peer ${peerId} after network change`);
+        } catch (e) {
+          console.warn(`[ICE] restartIce() failed for peer ${peerId}:`, e);
+        }
+      }
+    });
+    return cleanup;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const setupDataChannel = useCallback((channel, peerId, peerName) => {
     channel.binaryType = "arraybuffer";
 
-    // Parse label
-    const parts = channel.label.split(":");
+    const parts      = channel.label.split(":");
     const transferId = parts[0];
     const segIndex   = parts.length >= 4 ? parts[1] : "0";
     const segStart   = parts.length >= 4 ? parseInt(parts[2], 10) : 0;
-    let segEnd       = parts.length >= 4 ? parseInt(parts[3], 10) : null;
+    let   segEnd     = parts.length >= 4 ? parseInt(parts[3], 10) : null;
 
     let segReceived = 0;
 
     channel.onclose = () => {
       const state = recvStateRef.current.get(transferId);
-      if (!state) return; // already finalised — normal close
-      // Only error if this segment closed before the full transfer completed
+      if (!state) return;
       if (state.received < state.meta.transferSize && !cancelledRef.current.has(transferId)) {
-        // Decrement live stream count; only error when ALL streams are gone
         state.streamsLeft = Math.max(0, state.streamsLeft - 1);
         if (state.streamsLeft <= 0) {
           updateTransfer(transferId, { status: "error" });
@@ -204,135 +186,69 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
 
     channel.onmessage = async (event) => {
       try {
-      if (typeof event.data === "string") {
-        // ── Metadata packet ──────────────────────────────────────────────────
-        const meta = JSON.parse(event.data);
-        if (meta.type !== "file-meta") return;
+        if (typeof event.data === "string") {
+          // ── Metadata packet ────────────────────────────────────────────────
+          const meta = JSON.parse(event.data);
+          if (meta.type !== "file-meta") return;
 
-        if (!recvStateRef.current.has(transferId)) {
-          // First segment to arrive — initialise shared receive state
-          const speedTracker = makeSpeedTracker();
-          recvStateRef.current.set(transferId, {
-            meta,
-            // Pre-allocate for the WIRE size (encrypted+compressed or raw)
-            buf: new Uint8Array(meta.transferSize),
-            received: 0,
-            streamsLeft: meta.numStreams ?? 1,
-            segmentsDone: new Set(),
-            transferId,
-            speedTracker,
-            peerId,  // ← needed to look up shared key on completion
-          });
-          addTransfer({
-            id: transferId, direction: "incoming",
-            peerName, fileName: meta.name,
-            fileSize: meta.size,           // original (decompressed) size for UI
-            progress: 0, status: "transferring", url: null, pendingSave: false,
-            speed: 0,
-            encrypted: meta.encrypted ?? false,
-            _peerId: peerId,
-          });
-          if (segEnd === null) segEnd = meta.transferSize;
-        }
-      } else {
-        // ── Data chunk ───────────────────────────────────────────────────────
-        const state = recvStateRef.current.get(transferId);
-        if (!state) return;
-
-        if (cancelledRef.current.has(transferId)) {
-          recvStateRef.current.delete(transferId);
-          return;
-        }
-
-        const chunk = new Uint8Array(event.data);
-        const segmentSize = segEnd - segStart;
-        if (segReceived + chunk.byteLength > segmentSize) {
-          throw new Error("received data beyond segment boundary");
-        }
-        // Write chunk at its absolute byte offset (segStart + bytes-so-far-in-this-seg)
-        state.buf.set(chunk, segStart + segReceived);
-        segReceived   += chunk.byteLength;
-        state.received += chunk.byteLength;
-        state.speedTracker.record(chunk.byteLength);
-
-        // Progress based on wire bytes received vs total wire size
-        const progress = Math.min(100, Math.round((state.received / state.meta.transferSize) * 100));
-        updateTransfer(transferId, { progress });
-
-        if (segReceived === segmentSize) {
-          state.segmentsDone.add(segIndex);
-        }
-
-        // Complete only after every declared segment has delivered its exact range.
-        if (state.segmentsDone.size >= (state.meta.numStreams ?? 1) && state.received === state.meta.transferSize) {
-          recvStateRef.current.delete(transferId);
-
-          let finalBuffer = state.buf.buffer;
-
-          // ── Step A: Decrypt (AES-256-GCM) ────────────────────────────────
-          if (state.meta.encrypted) {
-            updateTransfer(transferId, { status: "decrypting" });
-            const sharedKey = peerKeysRef.current.get(state.peerId);
-            if (!sharedKey) {
-              console.error("[Crypto] No shared key for peer", state.peerId, "— cannot decrypt");
-              updateTransfer(transferId, { status: "error" });
-              scheduleAutoClear(transferId);
-              return;
-            }
-            try {
-              finalBuffer = await decryptBuffer(finalBuffer, state.meta.ivB64, sharedKey);
-            } catch (e) {
-              console.error("[Crypto] Decryption failed (tampered data?)", e);
-              updateTransfer(transferId, { status: "error" });
-              scheduleAutoClear(transferId);
-              return;
-            }
-          }
-
-          // ── Step B: Decompress ─────────────────────────────────────────
-          if (state.meta.compressed) {
-            try {
-              finalBuffer = await decompress(finalBuffer);
-            } catch {
-              updateTransfer(transferId, { status: "error" });
-              scheduleAutoClear(transferId);
-              return;
-            }
-          }
-
-          if (state.meta.payloadType === "clipboard" || state.meta.payloadType === "text" || state.meta.payloadType === "link" || state.meta.payloadType === "chat") {
-            const text = new TextDecoder().decode(finalBuffer);
-            updateTransfer(transferId, { 
-              status: "done", progress: 100, textData: text, payloadType: state.meta.payloadType, speed: 0 
+          if (!recvStateRef.current.has(transferId)) {
+            const speedTracker = makeSpeedTracker();
+            recvStateRef.current.set(transferId, {
+              meta,
+              buf:          new Uint8Array(meta.transferSize),
+              received:     0,
+              streamsLeft:  meta.numStreams ?? 1,
+              segmentsDone: new Set(),
+              transferId,
+              speedTracker,
+              peerId,
             });
-            if (state.meta.payloadType === "chat") {
-              onIncomingChatRef.current?.({
-                id: transferId,
-                peerId: state.peerId,
-                peerName,
-                text,
-              });
-            }
-            scheduleAutoClear(transferId);
-          } else {
-            const blob = new Blob([finalBuffer], { type: state.meta.mimeType });
-            const url  = URL.createObjectURL(blob);
-            updateTransfer(transferId, { 
-              status: "done", progress: 100, url, pendingSave: true, speed: 0, payloadType: state.meta.payloadType || "file"
+            addTransfer({
+              id: transferId, direction: "incoming",
+              peerName, fileName: meta.name,
+              fileSize: meta.size,
+              progress: 0, status: "transferring", url: null, pendingSave: false,
+              speed: 0,
+              encrypted: meta.encrypted ?? false,
+              _peerId: peerId,
             });
-            scheduleAutoClear(transferId);
-            // ── Persist to IndexedDB for offline re-download ──
-            saveReceivedFile({
-              id: transferId,
-              fileName: state.meta.name,
-              mimeType: state.meta.mimeType,
-              blob,
-            }).catch(() => {/* IDB errors are non-fatal */});
+            if (segEnd === null) segEnd = meta.transferSize;
           }
-        } // end else (binary chunk)
-      }
+        } else {
+          // ── Data chunk ─────────────────────────────────────────────────────
+          const state = recvStateRef.current.get(transferId);
+          if (!state) return;
+          if (cancelledRef.current.has(transferId)) {
+            recvStateRef.current.delete(transferId);
+            return;
+          }
+
+          const chunk       = new Uint8Array(event.data);
+          const segmentSize = segEnd - segStart;
+          if (segReceived + chunk.byteLength > segmentSize) {
+            throw new Error("received data beyond segment boundary");
+          }
+          state.buf.set(chunk, segStart + segReceived);
+          segReceived    += chunk.byteLength;
+          state.received += chunk.byteLength;
+          state.speedTracker.record(chunk.byteLength);
+
+          const progress = Math.min(100, Math.round((state.received / state.meta.transferSize) * 100));
+          updateTransfer(transferId, { progress });
+
+          if (segReceived === segmentSize) state.segmentsDone.add(segIndex);
+
+          // Complete when every segment has delivered its exact byte range
+          if (
+            state.segmentsDone.size >= (state.meta.numStreams ?? 1) &&
+            state.received === state.meta.transferSize
+          ) {
+            recvStateRef.current.delete(transferId);
+            await _finaliseReceive(transferId, state.buf.buffer, state.meta, peerId, peerName);
+          }
+        }
       } catch (err) {
-        console.error("[WebRTC] Unhandled error in channel.onmessage:", err);
+        console.error("[WebRTC] channel.onmessage error:", err);
         const state = recvStateRef.current.get(transferId);
         if (state) {
           updateTransfer(transferId, { status: "error" });
@@ -350,21 +266,108 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
         recvStateRef.current.delete(transferId);
       }
     };
-  }, [addTransfer, updateTransfer, scheduleAutoClear]);
+  }, [addTransfer, updateTransfer, scheduleAutoClear]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ─── RTCPeerConnection factory ───────────────────────────────────────────────
-  const getOrCreatePC = useCallback((peerId, peerName) => {
+  // ─── Shared finalise path (DataChannel + relay both land here) ────────────
+  // Extracted so the relay receiver can call the same logic.
+  const _finaliseReceive = useCallback(async (transferId, wireBuffer, meta, fromPeerId, peerName) => {
+    let finalBuffer = wireBuffer;
+
+    // Step A: Decrypt
+    if (meta.encrypted) {
+      updateTransfer(transferId, { status: "decrypting" });
+      const sharedKey = peerKeysRef.current.get(fromPeerId);
+      if (!sharedKey) {
+        console.error("[Crypto] No shared key for peer", fromPeerId);
+        updateTransfer(transferId, { status: "error" });
+        scheduleAutoClear(transferId);
+        return;
+      }
+      try {
+        finalBuffer = await decryptBuffer(finalBuffer, meta.ivB64, sharedKey);
+      } catch (e) {
+        console.error("[Crypto] Decryption failed (tampered data?)", e);
+        updateTransfer(transferId, { status: "error" });
+        scheduleAutoClear(transferId);
+        return;
+      }
+    }
+
+    // Step B: Decompress
+    if (meta.compressed) {
+      try {
+        finalBuffer = await decompress(finalBuffer);
+      } catch {
+        updateTransfer(transferId, { status: "error" });
+        scheduleAutoClear(transferId);
+        return;
+      }
+    }
+
+    // Step C: SHA-256 integrity check
+    if (meta.sha256) {
+      try {
+        const actual = await sha256Buffer(finalBuffer);
+        if (actual !== meta.sha256) {
+          console.error(`[Integrity] SHA-256 mismatch for ${transferId}: expected ${meta.sha256}, got ${actual}`);
+          updateTransfer(transferId, { status: "error", integrityFailed: true });
+          scheduleAutoClear(transferId);
+          return;
+        }
+      } catch (e) {
+        console.warn("[Integrity] SHA-256 check failed:", e);
+        // Non-fatal — older senders don't send sha256
+      }
+    }
+
+    // Step D: Deliver
+    const isText = ["clipboard", "text", "link", "chat"].includes(meta.payloadType);
+    if (isText) {
+      const text = new TextDecoder().decode(finalBuffer);
+      updateTransfer(transferId, {
+        status: "done", progress: 100, textData: text,
+        payloadType: meta.payloadType, speed: 0,
+      });
+      if (meta.payloadType === "chat") {
+        onIncomingChatRef.current?.({
+          id: transferId,
+          peerId: fromPeerId,
+          peerName: peerName || fromPeerId,
+          text,
+        });
+      }
+      scheduleAutoClear(transferId);
+    } else {
+      const blob = new Blob([finalBuffer], { type: meta.mimeType });
+      const url  = URL.createObjectURL(blob);
+      updateTransfer(transferId, {
+        status: "done", progress: 100, url,
+        pendingSave: true, speed: 0,
+        payloadType: meta.payloadType || "file",
+      });
+      scheduleAutoClear(transferId);
+      saveReceivedFile({
+        id: transferId, fileName: meta.name, mimeType: meta.mimeType, blob,
+      }).catch(() => {});
+      // Fire a native notification when the app is backgrounded on Android
+      showTransferNotification(meta.name, meta.size).catch(() => {});
+    }
+  }, [updateTransfer, scheduleAutoClear]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ─── RTCPeerConnection factory ─────────────────────────────────────────────
+  const getOrCreatePC = useCallback(async (peerId, peerName) => {
     if (pcsRef.current.has(peerId)) return pcsRef.current.get(peerId);
 
+    // Fetch fresh ICE servers (cached by turnCredentials.js)
+    const iceServers = await getIceServers();
+
     const pc = new RTCPeerConnection({
-      iceServers: ICE_SERVERS,
+      iceServers,
       ...(FORCE_RELAY ? { iceTransportPolicy: "relay" } : {}),
     });
     pcsRef.current.set(peerId, pc);
 
-    // ── ICE gathering timeout: 15s max ────────────────────────────────────────
-    // If the browser hasn't finished gathering candidates within 15s, log a
-    // warning and let the connection proceed with whatever candidates exist.
+    // ICE gathering timeout: 15s
     const gatheringTimer = setTimeout(() => {
       if (pc.iceGatheringState !== "complete") {
         console.warn(`[ICE] Gathering timeout for peer ${peerId} — proceeding with partial candidates`);
@@ -375,40 +378,34 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       if (pc.iceGatheringState === "complete") clearTimeout(gatheringTimer);
     };
 
-    // ── ICE candidate forwarding ──────────────────────────────────────────────
+    // Trickle ICE candidate forwarding
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) signalingRef.current?.({ type: "ice-candidate", to: peerId, candidate });
     };
 
-    // ── Incoming data channels (receiver side) ────────────────────────────────
+    // Incoming data channels (receiver side)
     pc.ondatachannel = ({ channel }) => setupDataChannel(channel, peerId, peerName);
 
-    // ── ICE connection state: failure recovery + transport classification ─────
     let iceRestartTimer = null;
 
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
 
       if (state === "failed") {
-        // Attempt ICE restart first
         console.warn(`[ICE] Connection failed for peer ${peerId} — attempting restartIce()`);
+        // Invalidate TURN cache so the next PC gets fresh credentials
+        invalidateTurnCache();
         try { pc.restartIce(); } catch (e) { console.warn("[ICE] restartIce() not supported:", e); }
 
-        // If still failed after 10s, clean up and fall back to WS relay
         iceRestartTimer = setTimeout(() => {
           if (pc.iceConnectionState === "failed") {
             console.warn(`[ICE] Recovery timed out for peer ${peerId} — falling back to WS relay`);
             pcsRef.current.delete(peerId);
             clearTimeout(gatheringTimer);
             pc.close();
-
-            // Mark any in-progress transfers for this peer as errored
             setTransfers((prev) =>
               prev.map((t) => {
-                if (
-                  t.peerName === peerName &&
-                  (t.status === "transferring" || t.status === "connecting")
-                ) {
+                if (t.peerName === peerName && (t.status === "transferring" || t.status === "connecting")) {
                   scheduleAutoClear(t.id);
                   return { ...t, status: "error" };
                 }
@@ -420,14 +417,8 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       }
 
       if (state === "connected" || state === "completed") {
-        // Clear any pending restart timer — connection recovered
         if (iceRestartTimer) { clearTimeout(iceRestartTimer); iceRestartTimer = null; }
-
-        // Mark this PC as fully connected — subsequent sendPayload calls for
-        // the same peer can skip offer/answer and open data channels directly.
         pcConnectedRef.current.add(peerId);
-
-        // Classify the transport type and cache it
         classifyTransport(pc).then((type) => {
           peerTransportRef.current.set(peerId, type);
           console.info(`[ICE] Transport for peer ${peerId}: ${type}`);
@@ -448,19 +439,17 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     return pc;
   }, [setupDataChannel, signalingRef, scheduleAutoClear]);
 
-  // ─── Core payload sender (Files, Text, Links, Clipboard) ────────────────────────
+  // ─── Core payload sender ───────────────────────────────────────────────────
   const sendPayloadNow = useCallback(async (peerId, peerName, payload, existingTransferId) => {
-    // payload: { type: "file"|"text"|"link"|"clipboard", name: string, data: File|string }
-    const transferId = existingTransferId || `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const transferId   = existingTransferId || `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const speedTracker = makeSpeedTracker();
 
-    const isFile = payload.type === "file";
-    const fileName = isFile ? payload.data.name : payload.name;
-    
-    // We must encode strings to get the true byte size
-    const stringBytes = !isFile ? new TextEncoder().encode(payload.data) : null;
-    const fileSize = isFile ? payload.data.size : stringBytes.byteLength;
-    const mimeType = isFile ? (payload.data.type || "application/octet-stream") : "text/plain";
+    const isFile       = payload.type === "file";
+    const fileName     = isFile ? payload.data.name : payload.name;
+    const stringBytes  = !isFile ? new TextEncoder().encode(payload.data) : null;
+    const fileSize     = isFile ? payload.data.size : stringBytes.byteLength;
+    const mimeType     = isFile ? (payload.data.type || "application/octet-stream") : "text/plain";
+    const isLargeFile  = isFile && payload.data.size > STREAMING_THRESHOLD;
 
     if (!existingTransferId) {
       addTransfer({
@@ -469,25 +458,33 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
         progress: 0, status: "connecting", url: null, speed: 0,
         payloadType: payload.type,
         transport: peerTransportRef.current.get(peerId) ?? "unknown",
-        _speedTracker: speedTracker, // store ref for speed UI tick
-        _peerId: peerId,
-      });
-    } else {
-      // Reusing an existing transfer entry (e.g. file-request flow):
-      // update it with outgoing metadata so cancellation can find the peer
-      updateTransfer(transferId, {
-        status: "connecting",
         _speedTracker: speedTracker,
         _peerId: peerId,
       });
+    } else {
+      updateTransfer(transferId, { status: "connecting", _speedTracker: speedTracker, _peerId: peerId });
     }
 
-    // ── 1. Full file read-ahead (opt 5) ─────────────────────────────────────
-    // Reads the whole file into RAM once; all slices are O(1) ArrayBuffer.slice()
+    // ── 1. Read file into buffer ─────────────────────────────────────────────
+    // Large files (> STREAMING_THRESHOLD) are assembled from slices to avoid
+    // a single massive allocation. Compression + encryption still require a
+    // contiguous buffer, so we assemble one — but we never load it twice.
     let rawBuffer;
     try {
-      if (isFile) {
-        rawBuffer = await payload.data.arrayBuffer();
+      if (isFile && isLargeFile) {
+        // Assemble from slices
+        const chunks = [];
+        let total = 0;
+        for await (const chunk of readFileInSlices(payload.data)) {
+          chunks.push(new Uint8Array(chunk));
+          total += chunk.byteLength;
+        }
+        const assembled = new Uint8Array(total);
+        let offset = 0;
+        for (const c of chunks) { assembled.set(c, offset); offset += c.byteLength; }
+        rawBuffer = assembled.buffer;
+      } else if (isFile) {
+        rawBuffer = await readFileBuffer(payload.data);
       } else {
         rawBuffer = stringBytes.buffer;
       }
@@ -503,14 +500,16 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       return;
     }
 
-    // ── 2. gzip compression ───────────────────────────────────────────────────────────
-    const { data: compressedBuffer, compressed } =
-      await maybeCompress(rawBuffer, fileName, mimeType);
+    // ── 2. SHA-256 of plaintext (before compress/encrypt) ───────────────────
+    let sha256 = null;
+    try { sha256 = await sha256Buffer(rawBuffer); } catch { /* non-fatal */ }
 
-    // ── 3. AES-256-GCM encryption ───────────────────────────────────────────────────
+    // ── 3. Compress ──────────────────────────────────────────────────────────
+    const { data: compressedBuffer, compressed } = await maybeCompress(rawBuffer, fileName, mimeType);
+
+    // ── 4. Encrypt ───────────────────────────────────────────────────────────
     updateTransfer(transferId, { status: "encrypting" });
-    const sharedKey = peerKeysRef.current.get(peerId)
-      ?? await ensurePeerKey(peerId, null); // returns null if no key — fallback to unencrypted
+    const sharedKey = peerKeysRef.current.get(peerId) ?? await ensurePeerKey(peerId, null);
     let wireBuffer = compressedBuffer;
     let encrypted  = false;
     let ivB64      = null;
@@ -523,7 +522,6 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
         encrypted  = true;
       } catch (e) {
         console.warn("[Crypto] Encryption failed, sending unencrypted:", e);
-        wireBuffer = compressedBuffer;
       }
     } else {
       console.warn("[Crypto] No shared key for", peerId, "— sending unencrypted");
@@ -531,43 +529,41 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
 
     const wireSize = wireBuffer.byteLength;
 
-    // ── 4. Parallel streams ─────────────────────────────────────────────────────────────
+    // ── 5. Parallel streams ──────────────────────────────────────────────────
     const transport = peerTransportRef.current.get(peerId) ?? "unknown";
-    const nStreams = streamCount(wireSize, transport);
-    const segSize  = Math.ceil(wireSize / nStreams);
+    const nStreams  = streamCount(wireSize, transport);
+    const segSize   = Math.ceil(wireSize / nStreams);
 
-    const pc = getOrCreatePC(peerId, peerName);
+    const pc = await getOrCreatePC(peerId, peerName);
 
-    // Meta object is the same for every segment; receivers key on transferId
     const meta = {
       type:         "file-meta",
       payloadType:  payload.type,
       name:         fileName,
-      mimeType:     mimeType,
-      size:         fileSize,           // original (decompressed) size
-      transferSize: wireSize,           // wire (possibly compressed) size
+      mimeType,
+      size:         fileSize,
+      transferSize: wireSize,
       compressed,
       encrypted,
       ivB64,
+      sha256,            // null for senders without sha256Buffer (old clients tolerate this)
       numStreams:   nStreams,
       totalChunks:  Math.ceil(wireSize / CHUNK_SIZE),
     };
 
-    let totalSent   = 0;
-    let doneStreams  = 0;
-    let errored      = false;
+    let totalSent  = 0;
+    let doneStreams = 0;
+    let errored    = false;
 
     updateTransfer(transferId, {
       status: "transferring",
       transport: peerTransportRef.current.get(peerId) ?? "unknown",
     });
 
-    // Open N channels in parallel
     const channelPromises = Array.from({ length: nStreams }, (_, i) => {
       return new Promise((resolve, reject) => {
         const segStart = i * segSize;
         const segEnd   = Math.min(segStart + segSize, wireSize);
-        // Label encodes segment info so receiver can write at correct offset
         const label    = `${transferId}:${i}:${segStart}:${segEnd}`;
         const channel  = pc.createDataChannel(label, { ordered: true });
         setupDataChannel(channel, peerId, peerName);
@@ -580,23 +576,16 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
             reject(new Error("cancelled"));
             return;
           }
-
-          // A data channel can only open after the peer connection is usable.
-          // Mark it connected here so the next queued transfer reuses this
-          // connection instead of starting a competing offer immediately.
           pcConnectedRef.current.add(peerId);
-
-          // Send metadata first
           channel.send(JSON.stringify(meta));
-
-          // ── Event-driven segment send (opt 3) ──
           sendSegment(channel, wireBuffer, segStart, segEnd, {
-            isCancelled: () => cancelledRef.current.has(transferId),
+            isCancelled:  () => cancelledRef.current.has(transferId),
             speedTracker,
             onProgress: (bytes) => {
               totalSent += bytes;
-              const progress = Math.min(100, Math.round((totalSent / wireSize) * 100));
-              updateTransfer(transferId, { progress });
+              updateTransfer(transferId, {
+                progress: Math.min(100, Math.round((totalSent / wireSize) * 100)),
+              });
             },
             onDone: () => {
               channel.close();
@@ -608,48 +597,28 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
               }
             },
             onError: (err) => {
-              if (!errored) {
-                errored = true;
-                updateTransfer(transferId, { status: "error" });
-                scheduleAutoClear(transferId);
-              }
+              if (!errored) { errored = true; updateTransfer(transferId, { status: "error" }); scheduleAutoClear(transferId); }
               reject(err);
             },
           });
         };
 
         channel.onerror = () => {
-          if (!errored) {
-            errored = true;
-            updateTransfer(transferId, { status: "error" });
-            scheduleAutoClear(transferId);
-          }
+          if (!errored) { errored = true; updateTransfer(transferId, { status: "error" }); scheduleAutoClear(transferId); }
           reject(new Error("channel error"));
         };
       });
     });
 
-    // ── 5. Serialize WebRTC negotiation per peer ─────────────────────────────
-    // Multiple simultaneous sendPayload calls share the same RTCPeerConnection.
-    // If two offers are created in parallel, setRemoteDescription fails for the
-    // second one because the signaling state machine is mid-negotiation.
-    //
-    // Fix: chain each offer/answer onto a per-peer promise tail.
-    // Once the PC is already connected, skip offer/answer entirely — new data
-    // channels open on the existing connection without re-negotiation.
+    // ── 6. Serialised negotiation ────────────────────────────────────────────
     let rtcFailed = false;
 
     const negotiate = async () => {
-      // If the PC is already connected, channels will open without a new offer.
       if (pcConnectedRef.current.has(peerId)) {
         const results = await Promise.allSettled(channelPromises);
         rtcFailed = results.every((r) => r.status === "rejected");
         return;
       }
-
-      // Not yet connected — create an offer, wait for the answer, then wait
-      // for channels. Any subsequent negotiate() call for the same peer waits
-      // on this promise before starting its own offer/answer exchange.
       try {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
@@ -661,47 +630,30 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       }
     };
 
-    // Append to the per-peer negotiation chain so calls run sequentially.
     const prev = negotiationLockRef.current.get(peerId) ?? Promise.resolve();
     const next = prev.then(negotiate).catch(() => { rtcFailed = true; });
     negotiationLockRef.current.set(peerId, next);
     await next;
 
-    // ── WS relay fallback ─────────────────────────────────────────────────────
-    // If every WebRTC stream failed AND we have an open WS, relay the file.
+    // ── 7. WS relay fallback ─────────────────────────────────────────────────
     if (rtcFailed && wsRef?.current?.readyState === WebSocket.OPEN) {
       updateTransfer(transferId, { status: "transferring", transport: "relay" });
       const speedTracker2 = makeSpeedTracker();
       let relaySent = 0;
       sendViaRelay({
-        ws:          wsRef.current,
-        peerId,
-        transferId,
-        fileName,
-        mimeType,
-        fileSize,
-        payloadType: payload.type,
-        buffer:      wireBuffer,
-        compressed,
-        encrypted,
-        ivB64,
+        ws: wsRef.current, peerId, transferId,
+        fileName, mimeType, fileSize, payloadType: payload.type,
+        buffer: wireBuffer, compressed, encrypted, ivB64,
         isCancelled: () => cancelledRef.current.has(transferId),
         speedTracker: speedTracker2,
         onProgress: (bytes) => {
           relaySent += bytes;
-          const progress = Math.min(100, Math.round((relaySent / wireSize) * 100));
-          updateTransfer(transferId, { progress });
+          updateTransfer(transferId, { progress: Math.min(100, Math.round((relaySent / wireSize) * 100)) });
         },
-        onDone: () => {
-          updateTransfer(transferId, { status: "done", progress: 100, speed: 0 });
-          scheduleAutoClear(transferId);
-        },
-        onError: () => {
-          updateTransfer(transferId, { status: "error" });
-          scheduleAutoClear(transferId);
-        },
+        onDone: () => { updateTransfer(transferId, { status: "done", progress: 100, speed: 0 }); scheduleAutoClear(transferId); },
+        onError: () => { updateTransfer(transferId, { status: "error" }); scheduleAutoClear(transferId); },
       });
-      return; // relay handles completion
+      return;
     }
 
     if (rtcFailed && !errored) {
@@ -709,108 +661,39 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       updateTransfer(transferId, { status: "error" });
       scheduleAutoClear(transferId);
     }
-  }, [getOrCreatePC, setupDataChannel, addTransfer, updateTransfer, scheduleAutoClear, signalingRef]);
+  }, [getOrCreatePC, setupDataChannel, addTransfer, updateTransfer, scheduleAutoClear, signalingRef, ensurePeerKey, _finaliseReceive]);
 
-  // Serialize complete outbound transfers per peer. This keeps multiple files
-  // selected together (or requested while a push is active) from sharing the
-  // same negotiation/data-channel window.
+  // Serialise complete outbound transfers per peer
   const sendPayload = useCallback((peerId, peerName, payload, existingTransferId) => {
     const previous = sendQueueRef.current.get(peerId) ?? Promise.resolve();
-    const current = previous
-      .catch((error) => {
-        console.error("[WebRTC] Queued transfer failed:", error);
-      })
+    const current  = previous
+      .catch((err) => console.error("[WebRTC] Queued transfer failed:", err))
       .then(() => sendPayloadNow(peerId, peerName, payload, existingTransferId));
-
     sendQueueRef.current.set(peerId, current);
     current.finally(() => {
-      if (sendQueueRef.current.get(peerId) === current) {
-        sendQueueRef.current.delete(peerId);
-      }
-    }).catch(() => {
-      // The transfer itself reports its failure in the transfer list.
-    });
+      if (sendQueueRef.current.get(peerId) === current) sendQueueRef.current.delete(peerId);
+    }).catch(() => {});
     return current;
   }, [sendPayloadNow]);
 
-  // ─── WebSocket relay receiver ─────────────────────────────────────────────
-  // Handles relay-meta / relay-chunk signaling messages and binary frames.
+  // ─── WS relay receiver ────────────────────────────────────────────────────
   const relayReceiverRef = useRef(null);
 
   useEffect(() => {
     const receiver = createRelayReceiver({
       onMeta: ({ transferId, fileName, mimeType, fileSize, from, fromName }) => {
         addTransfer({
-          id: transferId,
-          direction: "incoming",
+          id: transferId, direction: "incoming",
           peerName: fromName || from || "Relay",
-          fileName,
-          fileSize,
-          progress: 0,
-          status: "transferring",
-          url: null,
-          pendingSave: false,
-          speed: 0,
-          transport: "relay",
+          fileName, fileSize,
+          progress: 0, status: "transferring", url: null,
+          pendingSave: false, speed: 0, transport: "relay",
           _peerId: from,
         });
       },
-      onChunk: ({ transferId, total, data: _data }) => {
-        // Progress is updated inside createRelayReceiver via onComplete's buffer check
-      },
+      onChunk: () => {},
       onComplete: async ({ transferId, buffer, meta }) => {
-        let finalBuffer = buffer;
-
-        // ── Step A: Decrypt (AES-256-GCM) ─────────────────────────────────
-        if (meta.encrypted && meta.ivB64) {
-          const sharedKey = peerKeysRef.current.get(meta.from);
-          if (!sharedKey) {
-            console.error("[Crypto] No shared key for relay peer", meta.from, "— cannot decrypt");
-            updateTransfer(transferId, { status: "error" });
-            scheduleAutoClear(transferId);
-            return;
-          }
-          try {
-            finalBuffer = await decryptBuffer(finalBuffer, meta.ivB64, sharedKey);
-          } catch (e) {
-            console.error("[Crypto] Relay decryption failed (tampered data?)", e);
-            updateTransfer(transferId, { status: "error" });
-            scheduleAutoClear(transferId);
-            return;
-          }
-        }
-
-        // ── Step B: Decompress ─────────────────────────────────────────────
-        if (meta.compressed) {
-          try { finalBuffer = await decompress(finalBuffer); } catch {
-            updateTransfer(transferId, { status: "error" });
-            scheduleAutoClear(transferId);
-            return;
-          }
-        }
-
-        if (meta.payloadType === "clipboard" || meta.payloadType === "text" || meta.payloadType === "link" || meta.payloadType === "chat") {
-          const text = new TextDecoder().decode(finalBuffer);
-          updateTransfer(transferId, { 
-            status: "done", progress: 100, textData: text, payloadType: meta.payloadType, speed: 0 
-          });
-          if (meta.payloadType === "chat") {
-            onIncomingChatRef.current?.({
-              id: transferId,
-              peerId: meta.from,
-              peerName: meta.fromName || meta.from || "Peer",
-              text,
-            });
-          }
-          scheduleAutoClear(transferId);
-        } else {
-          const blob = new Blob([finalBuffer], { type: meta.mimeType });
-          const url  = URL.createObjectURL(blob);
-          updateTransfer(transferId, { status: "done", progress: 100, url, pendingSave: true, speed: 0, payloadType: meta.payloadType || "file" });
-          scheduleAutoClear(transferId);
-          saveReceivedFile({ id: transferId, fileName: meta.fileName, mimeType: meta.mimeType, blob })
-            .catch(() => {});
-        }
+        await _finaliseReceive(transferId, buffer, meta, meta.from, meta.fromName || meta.from);
       },
       onError: (transferId) => {
         updateTransfer(transferId, { status: "error" });
@@ -818,40 +701,30 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       },
     });
     relayReceiverRef.current = receiver;
-  }, [addTransfer, updateTransfer, scheduleAutoClear]);
+  }, [addTransfer, updateTransfer, scheduleAutoClear, _finaliseReceive]);
 
-  // ── Binary WS frame handler (relay) ───────────────────────────────────────
   const handleBinaryMessage = useCallback((data) => {
     relayReceiverRef.current?.handleBinaryFrame?.(data);
   }, []);
 
-  // ─── Cancel a transfer ───────────────────────────────────────────────────────
+  // ─── Cancel ───────────────────────────────────────────────────────────────
   const cancelTransfer = useCallback((transferId) => {
     cancelledRef.current.add(transferId);
     updateTransfer(transferId, { status: "cancelled" });
     scheduleAutoClear(transferId);
-
-    // Notify the remote peer about the cancellation
     setTransfers((prev) => {
       const t = prev.find((x) => x.id === transferId);
-      if (t && t._peerId) {
-        signalingRef.current?.({ type: "relay-cancel", to: t._peerId, transferId });
-      }
-      return prev; // no mutation needed
+      if (t?._peerId) signalingRef.current?.({ type: "relay-cancel", to: t._peerId, transferId });
+      return prev;
     });
-
-    // Clean up receive state if we were receiving
     recvStateRef.current.delete(transferId);
   }, [updateTransfer, scheduleAutoClear, signalingRef]);
 
-  // ─── Clear finished transfers ────────────────────────────────────────────────
   const clearFinished = useCallback(() => {
-    setTransfers((prev) =>
-      prev.filter((t) => t.status === "transferring" || t.status === "connecting")
-    );
+    setTransfers((prev) => prev.filter((t) => t.status === "transferring" || t.status === "connecting"));
   }, []);
 
-  // ─── Shared files management ─────────────────────────────────────────────────
+  // ─── Shared files ─────────────────────────────────────────────────────────
   const setSharedFiles = useCallback((files) => {
     sharedFilesRef.current = new Map(files.map((f) => [f.id, f.file]));
     signalingRef.current?.({
@@ -860,45 +733,31 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     });
   }, [signalingRef]);
 
-  // ─── Request a file from another peer ───────────────────────────────────────
+  // ─── File request ─────────────────────────────────────────────────────────
   const requestFile = useCallback((peerId, peerName, fileId, fileName, fileSize) => {
     const transferId = `req-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    addTransfer({
-      id: transferId, direction: "incoming",
-      peerName, fileName, fileSize,
-      progress: 0, status: "connecting", url: null, speed: 0,
-    });
+    addTransfer({ id: transferId, direction: "incoming", peerName, fileName, fileSize, progress: 0, status: "connecting", url: null, speed: 0 });
     signalingRef.current?.({ type: "file-request", to: peerId, fileId, transferId });
   }, [signalingRef, addTransfer]);
 
-  // ─── Signaling message handler ───────────────────────────────────────────────
+  // ─── Signaling message handler ────────────────────────────────────────────
   const handleSignalingMessage = useCallback(async (msg) => {
     const { type, from, fromName } = msg;
 
-    // ── Relay-meta: incoming relay transfer metadata ──────────────────────────
     if (type === "relay-meta" || type === "relay-chunk") {
       relayReceiverRef.current?.handleRelayMessage({ ...msg, from, fromName });
       return;
     }
 
     if (type === "offer") {
-      const pc = getOrCreatePC(from, fromName || from);
-
-      // Serialize offer handling through the same per-peer lock used on the
-      // sender side. Without this, two rapid offers from the same peer
-      // (e.g. a file-request response racing an incoming push) can collide on
-      // setRemoteDescription and leave the PC in a broken signaling state.
-      const handleOffer = async () => {
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.offer));
+      const pc = await getOrCreatePC(from, fromName || from);
+      const handleOffer = async () => {        await pc.setRemoteDescription(new RTCSessionDescription(msg.offer));
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         signalingRef.current?.({ type: "answer", to: from, answer });
       };
-
       const prev = negotiationLockRef.current.get(from) ?? Promise.resolve();
-      const next = prev.then(handleOffer).catch((e) => {
-        console.error("[WebRTC] offer handling failed for", from, e);
-      });
+      const next = prev.then(handleOffer).catch((e) => console.error("[WebRTC] offer handling failed for", from, e));
       negotiationLockRef.current.set(from, next);
 
     } else if (type === "answer") {

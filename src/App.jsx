@@ -4,6 +4,54 @@ import { useWebRTC } from "./hooks/useWebRTC.js";
 import { collectDeviceInfo } from "./utils/deviceInfo.js";
 import { listReceivedFiles, getReceivedFileURL, deleteReceivedFile, clearReceivedFiles } from "./utils/idb.js";
 
+// ─── QR Code ──────────────────────────────────────────────────────────────────
+// Renders an invite URL as a scannable QR code using the `qrcode` npm package.
+// Falls back to a copy-only UI if the package is unavailable.
+
+function QRCode({ url }) {
+  const canvasRef = useRef(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!url || !canvasRef.current) return;
+    // Dynamically import qrcode so the app still loads if the package is missing
+    import("qrcode").then((QR) => {
+      QR.toCanvas(canvasRef.current, url, {
+        width: 180,
+        margin: 2,
+        color: { dark: "#00e5a0", light: "#0e1318" },
+      }).catch(() => setError(true));
+    }).catch(() => setError(true));
+  }, [url]);
+
+  if (error) {
+    return (
+      <div style={{
+        width: 180, height: 180, background: "var(--bg3)",
+        border: "2px dashed var(--border-bright)", borderRadius: 8,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-dim)",
+        textAlign: "center", padding: 12,
+      }}>
+        Run <code>npm install</code> to enable QR scanning
+      </div>
+    );
+  }
+
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{ borderRadius: 8, display: "block" }}
+      aria-label="QR code for invite link"
+    />
+  );
+}
+
+// Legacy alias used by ShareAnywhereModal before qrcode loads
+function QRPlaceholder({ url }) {
+  return <QRCode url={url} />;
+}
+
 // ─── SVG Icon Components ─────────────────────────────────────────────────────
 
 function GitHubIcon() {
@@ -924,6 +972,160 @@ function TransferRow({ t, onCancel }) {
   );
 }
 
+// ─── Share Anywhere Modal ─────────────────────────────────────────────────────
+// Creates a private invite room and displays the shareable link + token.
+
+function ShareAnywhereModal({ onClose, onCreateInvite }) {
+  const [state, setState] = useState("idle"); // idle | loading | ready | error
+  const [invite, setInvite] = useState(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setState("loading");
+    onCreateInvite()
+      .then((inv) => { setInvite(inv); setState("ready"); })
+      .catch(() => setState("error"));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleCopy = () => {
+    if (!invite?.url) return;
+    navigator.clipboard.writeText(invite.url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {});
+  };
+
+  const expiresIn = invite ? Math.max(0, Math.round((invite.expiresAt - Date.now()) / 60000)) : 0;
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-share-anywhere" onClick={(e) => e.stopPropagation()}>
+        <div className="feedback-header">
+          <h2>🌐 Share Anywhere</h2>
+          <button className="feedback-close" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+
+        <p className="feedback-sub">
+          Share across different networks — mobile data, different Wi-Fi, anywhere with internet access.
+          End-to-end encrypted. Files never touch the server.
+        </p>
+
+        {state === "loading" && (
+          <div style={{ textAlign: "center", padding: "32px 0", color: "var(--text-dim)", fontFamily: "var(--font-mono)", fontSize: 13 }}>
+            Creating private room…
+          </div>
+        )}
+
+        {state === "error" && (
+          <div style={{ textAlign: "center", padding: "24px 0", color: "var(--red)", fontFamily: "var(--font-mono)", fontSize: 13 }}>
+            Could not create invite. Check your connection and try again.
+          </div>
+        )}
+
+        {state === "ready" && invite && (
+          <div className="share-anywhere-body">
+            <QRPlaceholder url={invite.url} />
+
+            <div className="share-anywhere-token-row">
+              <span className="share-anywhere-label">Room code</span>
+              <code className="share-anywhere-token">{invite.token}</code>
+            </div>
+
+            <div className="share-anywhere-url">{invite.url}</div>
+
+            <button className="btn-connect" onClick={handleCopy} style={{ marginTop: 4 }}>
+              {copied ? "✓ Copied!" : "📋 Copy Link"}
+            </button>
+
+            <p className="hint" style={{ textAlign: "center", width: "100%", marginTop: 4 }}>
+              Link expires in {expiresIn} minute{expiresIn !== 1 ? "s" : ""}.
+              The other device opens this link, enters the same room, and you connect peer-to-peer.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Join Modal ───────────────────────────────────────────────────────────────
+// Lets the receiving device paste a room code / link to join a private room.
+
+function JoinModal({ onClose, onJoin }) {
+  const [input, setInput] = useState("");
+  const [state, setState] = useState("idle"); // idle | joining | error
+  const [errorMsg, setErrorMsg] = useState("");
+
+  // Pre-fill from URL hash if opened automatically via #join=TOKEN
+  useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const token = hashParams.get("join");
+    if (token) setInput(token);
+  }, []);
+
+  const handleJoin = async () => {
+    // Accept either a full URL (extract #join=TOKEN) or a bare token
+    let token = input.trim();
+    try {
+      const hashParams = new URLSearchParams(new URL(token).hash.slice(1));
+      const extracted = hashParams.get("join");
+      if (extracted) token = extracted;
+    } catch { /* not a URL — use as-is */ }
+
+    if (!/^[0-9a-f]{32}$/.test(token)) {
+      setErrorMsg("Invalid code. Paste the full invite link or the 32-character room code.");
+      return;
+    }
+
+    setState("joining");
+    setErrorMsg("");
+    try {
+      await onJoin(token);
+      onClose();
+    } catch (err) {
+      const reason = err.message || "unknown";
+      setErrorMsg(
+        reason === "expired-or-not-found"
+          ? "This invite has expired or does not exist. Ask the other device to create a new one."
+          : `Failed to join: ${reason}`
+      );
+      setState("idle");
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="feedback-header">
+          <h2>🔗 Join Room</h2>
+          <button className="feedback-close" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <p className="feedback-sub">
+          Paste the invite link or 32-character room code from the other device.
+        </p>
+        <div className="field">
+          <label>Invite link or room code</label>
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="https://…#join=abc123… or abc123…"
+            autoFocus
+            onKeyDown={(e) => e.key === "Enter" && state === "idle" && handleJoin()}
+          />
+          {errorMsg && <span className="field-hint field-error">{errorMsg}</span>}
+        </div>
+        <button
+          className="btn-connect"
+          disabled={!input.trim() || state === "joining"}
+          onClick={handleJoin}
+        >
+          {state === "joining" ? "Joining…" : "Join Room →"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ─── Setup Modal ──────────────────────────────────────────────────────────────
 
 // Signaling URL resolution priority:
@@ -1021,7 +1223,7 @@ function ReceiveModeModal({ myId, deviceInfo, onClose }) {
           <h2>Receive Mode</h2>
           <button className="feedback-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
-        <p className="feedback-sub">Share this link with another device on the same network to send files here directly.</p>
+        <p className="feedback-sub">Share this link with another device — same network or different network — to send files here directly. For cross-network sharing, use the <strong>Share Anywhere</strong> button instead.</p>
         <div style={{ background: "var(--bg3)", border: "1px solid var(--border-bright)", borderRadius: "var(--radius)", padding: "12px 14px", wordBreak: "break-all", fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--green)" }}>
           {receiveUrl}
         </div>
@@ -1117,6 +1319,8 @@ export default function App() {
   const [showFeedback, setShowFeedback] = useState(false);
   const [mobileTab, setMobileTab] = useState("peers");
   const [showReceiveMode, setShowReceiveMode] = useState(false);
+  const [showShareAnywhere, setShowShareAnywhere] = useState(false);
+  const [showJoinModal, setShowJoinModal] = useState(false);
   const [pendingClipboardRequests, setPendingClipboardRequests] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const chatMessageIdsRef = useRef(new Set());
@@ -1145,6 +1349,14 @@ export default function App() {
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  // Auto-open join modal when the page loads with a #join=TOKEN in the URL
+  useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    if (hashParams.get("join") && config) {
+      setShowJoinModal(true);
+    }
+  }, [config]); // runs once after setup modal is dismissed
 
   useEffect(() => {
     const pageMeta = activePage === "chat"
@@ -1263,7 +1475,7 @@ export default function App() {
     binaryHandlerRef.current?.(data);
   }, []);
 
-  const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef, enterPrivateRoom } = useSignaling(
+  const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef, enterPrivateRoom, createInvite, joinInvite } = useSignaling(
     SIGNALING_URL,
     config?.name ?? "Unknown",
     handleSignalingMsg,
@@ -1405,6 +1617,18 @@ export default function App() {
         <Navbar activePage={activePage} onNavigate={navigatePage} onOpenFeedback={() => setShowFeedback(true)} />
         {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
         {showReceiveMode && <ReceiveModeModal myId={myId} deviceInfo={deviceInfo} onClose={() => setShowReceiveMode(false)} />}
+        {showShareAnywhere && (
+          <ShareAnywhereModal
+            onClose={() => setShowShareAnywhere(false)}
+            onCreateInvite={createInvite}
+          />
+        )}
+        {showJoinModal && (
+          <JoinModal
+            onClose={() => { setShowJoinModal(false); window.location.hash = ""; }}
+            onJoin={joinInvite}
+          />
+        )}
         {/* ── Header ── */}
         <header className="header">
           <div className="header-left">
@@ -1416,10 +1640,10 @@ export default function App() {
             <MyDeviceBadge deviceInfo={deviceInfo} myIP={myIP} name={config.name} myFingerprint={myFingerprint} />
           </div>
           <div className="header-right">
+            <button className="btn-sm btn-share-anywhere" onClick={() => setShowShareAnywhere(true)} title="Share across different networks">🌐 Share Anywhere</button>
+            <button className="btn-sm" onClick={() => setShowJoinModal(true)} title="Join a room using an invite link">🔗 Join Room</button>
             <button className="btn-sm" onClick={() => {
               setShowReceiveMode(true);
-              // Re-register into the private room named by our own peerId so
-              // senders who open the #receive=<myId> link can discover us.
               if (myId) enterPrivateRoom(myId);
             }}>Receive Mode</button>
             <span className="status-dot" style={{ background: statusColor }} />
@@ -1471,7 +1695,7 @@ export default function App() {
               <div className="empty-peers">
                 <div className="pulse-ring" />
                 <p>Scanning…</p>
-                <p className="hint">Open on another device on the same LAN.</p>
+                <p className="hint">Open on another device on the same Wi-Fi, or use <strong>Share Anywhere</strong> for cross-network.</p>
               </div>
             ) : (
               <div className="peer-list">
@@ -1857,6 +2081,16 @@ function GlobalStyles() {
       .btn-connect { padding: 12px 24px; background: var(--green); color: #080c10; border: none; border-radius: var(--radius); font-family: var(--font-mono); font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.15s; -webkit-appearance: none; }
       .btn-connect:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,229,160,0.3); }
       .btn-connect:disabled { opacity: 0.5; cursor: wait; }
+
+      /* ─── Share Anywhere Modal ─── */
+      .modal-share-anywhere { max-width: 440px; }
+      .share-anywhere-body { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; }
+      .share-anywhere-token-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+      .share-anywhere-label { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; }
+      .share-anywhere-token { font-family: var(--font-mono); font-size: 13px; color: var(--green); background: var(--bg3); border: 1px solid var(--border-bright); border-radius: var(--radius); padding: 4px 10px; word-break: break-all; flex: 1; }
+      .share-anywhere-url { width: 100%; background: var(--bg3); border: 1px solid var(--border-bright); border-radius: var(--radius); padding: 10px 12px; font-family: var(--font-mono); font-size: 11px; color: var(--green); word-break: break-all; line-height: 1.5; }
+      .btn-share-anywhere { border-color: rgba(0,229,160,0.4) !important; color: var(--green) !important; }
+      .btn-share-anywhere:hover { background: rgba(0,229,160,0.08) !important; }
 
       ::-webkit-scrollbar { width: 4px; }
       ::-webkit-scrollbar-track { background: var(--bg); }

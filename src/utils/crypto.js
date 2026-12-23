@@ -163,3 +163,20 @@ export function b64ToBuf(b64) {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes.buffer;
 }
+
+// ─── SHA-256 Integrity ────────────────────────────────────────────────────────
+
+/**
+ * Compute SHA-256 of an ArrayBuffer and return it as a lowercase hex string.
+ * Used to verify file integrity end-to-end: sender computes hash over the
+ * original plaintext; receiver recomputes after decrypt+decompress and compares.
+ *
+ * @param {ArrayBuffer} buffer
+ * @returns {string}  64-char lowercase hex string
+ */
+export async function sha256Buffer(buffer) {
+  const hash = await subtle().digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(hash))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
