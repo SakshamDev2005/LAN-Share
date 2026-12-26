@@ -395,43 +395,61 @@ const GUIDE_ARTICLES = [
     id: 1, icon: "🚀",
     title: "Getting Started",
     tag: "Beginner", tagColor: "green",
-    summary: "Open LanShare on two devices on the same Wi-Fi. Enter a name and hit Connect — your device shows up in the Peers panel instantly. No accounts, no installs, no pairing codes.",
+    summary: "Open LanShare on two devices — same Wi-Fi or different networks. Enter a display name and hit Connect. Your device appears in the Peers panel instantly. No accounts, no installs, no pairing codes needed for nearby devices.",
+  },
+  {
+    id: 8, icon: "🌐",
+    title: "Share Anywhere — Cross-Network",
+    tag: "New", tagColor: "green",
+    summary: "Click Share Anywhere in the header to create a private invite room. Share the link or QR code with the other device — works across different Wi-Fi networks, Jio to Airtel, mobile data to Wi-Fi, anywhere with internet. The other device opens the link and you're connected peer-to-peer.",
+  },
+  {
+    id: 9, icon: "🔗",
+    title: "Joining a Room",
+    tag: "New", tagColor: "green",
+    summary: "On the receiving device, click Join Room and paste the invite link or the 32-character room code. You can also open the invite link directly — the app auto-detects it and opens the join dialog. Both devices land in the same private room and discover each other automatically.",
   },
   {
     id: 2, icon: "📤",
     title: "Share & Browse Files",
     tag: "Core", tagColor: "blue",
-    summary: "Select a peer and drop files into the Share panel to send directly. Add files to My Shared Files to let any peer pull them on demand from the Browse tab.",
+    summary: "Select a peer and drop files into the Share panel to push them directly. Add files to My Shared Files to let any peer pull them on demand from the Browse tab — useful for sharing a folder of files without sending each one manually.",
   },
   {
     id: 3, icon: "💬",
     title: "Text, Links & Clipboard",
     tag: "Core", tagColor: "blue",
-    summary: "Switch tabs in the Share panel to send plain text, URLs, or your clipboard to a peer. Trust a device to allow clipboard requests from them.",
+    summary: "Switch tabs in the Share panel to send plain text, URLs, or your clipboard to a peer. Trust a device to allow automatic clipboard requests from it. All text transfers go through the same encrypted DataChannel as files.",
   },
   {
     id: 6, icon: "🔐",
     title: "Private Peer Chat",
-    tag: "New", tagColor: "green",
-    summary: "Chat is now available from the Chat tab. Talk privately with every connected peer over the encrypted session — messages stay in this session and are not saved as chat logs.",
+    tag: "Core", tagColor: "blue",
+    summary: "Chat privately with connected peers from the Chat tab. Messages are sent over the encrypted WebRTC DataChannel — the same path as files. Chat works across networks too once a connection is established via Share Anywhere. Messages are session-only and not saved.",
   },
   {
     id: 7, icon: "🤝",
     title: "Chat Connection Checklist",
     tag: "Important", tagColor: "amber",
-    summary: "The sender selects the recipient and sends the message. The recipient does not have to select the sender, but their LanShare tab must be open and Connected so it can receive and accept the incoming peer connection. If the receiving app is closed, disconnected, or the browser blocks the connection, there is nowhere for the direct P2P message to go. Keep both users connected, then retry.",
+    summary: "The sender selects the recipient and sends the message. The recipient does not need to select back, but their LanShare tab must be open and Connected. If either device is offline or disconnected, the P2P message has nowhere to go — reconnect and retry.",
   },
   {
     id: 4, icon: "🔒",
     title: "End-to-End Encrypted",
     tag: "Security", tagColor: "amber",
-    summary: "Every transfer is AES-256-GCM encrypted in the browser before it leaves your device. Files never touch the server — the signaling server only sees public keys.",
+    summary: "Every transfer is AES-256-GCM encrypted in the browser before it leaves your device. ECDH P-256 key exchange ensures only the two peers can decrypt the data. TURN relay, when used, forwards encrypted packets it cannot read. SHA-256 integrity verification catches any corruption.",
+  },
+  {
+    id: 10, icon: "📱",
+    title: "Android App",
+    tag: "New", tagColor: "purple",
+    summary: "LanShare has a native Android app built with Capacitor. It uses the same web codebase, adds native file saving to your Documents folder, local notifications when transfers complete, and handles network switches (Wi-Fi ↔ mobile data) automatically with ICE restart.",
   },
   {
     id: 5, icon: "💾",
     title: "Offline & PWA",
     tag: "Offline", tagColor: "purple",
-    summary: "Received files are saved locally in your browser (IndexedDB) and available in the Saved tab even after closing the tab. Install LanShare as a PWA for home-screen access.",
+    summary: "Received files are saved locally in your browser (IndexedDB) and available in the Saved tab even after closing the tab. Install LanShare as a PWA for home-screen access. On Android the native app saves files directly to your Documents folder.",
   },
 ];
 
@@ -443,10 +461,10 @@ function GuidePage({ onBack }) {
         <div className="guide-hero-content">
           <span className="guide-hero-badge">📖 Feature Guide</span>
           <h1>LanShare Guide</h1>
-          <p>Everything you need to get started with peer-to-peer file sharing on your local network.</p>
+          <p>Share files and chat peer-to-peer across any network — same Wi-Fi, different Wi-Fi, or mobile data. No account, no cloud, end-to-end encrypted.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 4 }}>
             <button className="btn-connect guide-back-btn" onClick={onBack}>⚡ Open Transfer App</button>
-            <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer"
+            <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
               style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>★ Star on GitHub</a>
           </div>
         </div>
@@ -469,8 +487,8 @@ function GuidePage({ onBack }) {
 
       <div style={{ textAlign: "center", padding: "32px 24px 48px", color: "var(--text-dim)", fontSize: 13 }}>
         <p>LanShare — Open Source · MIT License ·{" "}
-          <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer"
-            style={{ color: "var(--green)", textDecoration: "none" }}>github.com/SakshamDev2005/LAN-Share</a>
+          <a href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
+            style={{ color: "var(--green)", textDecoration: "none" }}>github.com/SakshamDev2005/Lanshare</a>
         </p>
       </div>
     </div>
@@ -840,11 +858,11 @@ function ChatPage({ peers, trustedPeers, onToggleTrust, status, messages, onSend
         <button className="btn-sm" onClick={onBack}>← Transfer</button>
         <div>
           <h1>Private Peer Chat</h1>
-          <p>Talk directly with connected peers. Messages stay in this session and are not saved as chat logs.</p>
+          <p>Talk directly with connected peers — same Wi-Fi or cross-network via Share Anywhere. Messages stay in this session and are not saved.</p>
         </div>
       </div>
       <div className="chat-connection-guide" role="note">
-        <strong>Before chatting:</strong> the sender selects the recipient. The recipient does not need to select back to see the message, but must keep this app open, stay <strong>Connected</strong>, and accept any browser connection prompt. If either side is disconnected, the direct P2P message cannot be delivered.
+        <strong>Before chatting:</strong> both devices must be connected — same Wi-Fi or via <strong>Share Anywhere</strong> for cross-network. The sender selects the recipient. The recipient does not need to select back, but must keep this app open and stay <strong>Connected</strong>. If either side disconnects, reconnect and retry.
       </div>
       <main className="chat-page-main">
         <section className="panel chat-peer-picker" aria-label="Connected peers">
@@ -1174,7 +1192,7 @@ function SetupModal({ onConnect }) {
     <div className="modal-overlay">
       <div className="modal" role="dialog" aria-labelledby="setup-title" aria-describedby="setup-desc">
         <h2 id="setup-title" className="modal-logo"><span className="lb">[</span>LanShare<span className="lb">]</span></h2>
-        <p id="setup-desc" className="modal-sub">P2P file sharing over your local network</p>
+        <p id="setup-desc" className="modal-sub">P2P file sharing — same network or anywhere in the world</p>
         <div className="field">
           <label>Your Display Name</label>
           <input value={name} onChange={(e) => setName(normalizeDisplayName(e.target.value))}
@@ -1361,23 +1379,23 @@ export default function App() {
   useEffect(() => {
     const pageMeta = activePage === "chat"
       ? {
-        title: "LanShare Chat | Private Local Network Peer Chat",
-        description: "Private peer-to-peer chat between connected devices on the same local network. LanShare chat is browser-based, encrypted, and session-only.",
+        title: "LanShare Chat | Encrypted P2P Chat — Any Network",
+        description: "Private peer-to-peer chat between any two devices — same Wi-Fi or different networks. LanShare chat is browser-based, end-to-end encrypted, and session-only.",
         path: "/chat",
         name: "LanShare Private Peer Chat",
       }
       : activePage === "guide"
         ? {
-          title: "LanShare Guide | P2P File Sharing and Local Network Chat",
-          description: "Learn how LanShare shares files and messages directly between browsers with WebRTC, without cloud uploads or accounts.",
+          title: "LanShare Guide | Cross-Network P2P File Sharing and Chat",
+          description: "Learn how LanShare shares files and messages peer-to-peer across any network using WebRTC, STUN, and TURN — no cloud uploads, no account required.",
           path: "/guide",
           name: "LanShare Feature Guide",
         }
         : {
-          title: "LanShare | Private P2P File Sharing & Chat on Your Local Network",
-          description: "LanShare is a private peer-to-peer file sharing and chat tool for devices on the same Wi-Fi network. Send files directly in your browser with WebRTC — no cloud upload, account, or sign-up.",
+          title: "LanShare | Free P2P File Sharing & Chat — Same Network or Anywhere",
+          description: "Share files and chat peer-to-peer across any network — same Wi-Fi, different Wi-Fi, or mobile data. WebRTC-powered, end-to-end encrypted, no account required.",
           path: "/",
-          name: "LanShare Private P2P File Sharing",
+          name: "LanShare — Free Cross-Network P2P File Sharing",
         };
     document.title = pageMeta.title;
     const description = document.querySelector('meta[name="description"]');
