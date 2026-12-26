@@ -12,6 +12,8 @@ import { saveReceivedFile } from "../utils/idb.js";
 import { deriveSharedKey, encryptBuffer, decryptBuffer, sha256Buffer } from "../utils/crypto.js";
 import { getIceServers, invalidateTurnCache } from "../utils/turnCredentials.js";
 import { onNetworkChange, showTransferNotification, isNative } from "../utils/capacitor.js";
+import { acquireWakeLock, releaseWakeLock } from "../utils/wakeLock.js";
+import { isDiskStreamSupported, openDiskStream } from "../utils/diskStream.js";
 
 // When VITE_FORCE_RELAY=true, restrict ICE to TURN-only (useful for testing TURN credentials)
 const FORCE_RELAY = import.meta.env?.VITE_FORCE_RELAY === "true";
@@ -81,6 +83,9 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
   const peerTransportRef   = useRef(new Map()); // peerId → transport string
   const myKeyPairRef       = useRef(myKeyPair);
   const onIncomingChatRef  = useRef(onIncomingChat);
+  // Tracks how many transfers are currently active so the wake lock is held
+  // for the full duration of overlapping transfers.
+  const activeTransferCountRef = useRef(0);
 
   useEffect(() => { myKeyPairRef.current = myKeyPair; }, [myKeyPair]);
   useEffect(() => { onIncomingChatRef.current = onIncomingChat; }, [onIncomingChat]);
@@ -213,6 +218,11 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
               _peerId: peerId,
             });
             if (segEnd === null) segEnd = meta.transferSize;
+            // Hold wake lock for incoming file transfers too
+            if (!["clipboard", "text", "link", "chat"].includes(meta.payloadType)) {
+              activeTransferCountRef.current++;
+              acquireWakeLock().catch(() => {});
+            }
           }
         } else {
           // ── Data chunk ─────────────────────────────────────────────────────
@@ -244,6 +254,12 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
             state.received === state.meta.transferSize
           ) {
             recvStateRef.current.delete(transferId);
+            // Release the receiving wake lock — _finaliseReceive acquires
+            // its own for disk I/O if needed.
+            if (!["clipboard", "text", "link", "chat"].includes(state.meta.payloadType)) {
+              activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+              releaseWakeLock().catch(() => {});
+            }
             await _finaliseReceive(transferId, state.buf.buffer, state.meta, peerId, peerName);
           }
         }
@@ -251,6 +267,10 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
         console.error("[WebRTC] channel.onmessage error:", err);
         const state = recvStateRef.current.get(transferId);
         if (state) {
+          if (!["clipboard", "text", "link", "chat"].includes(state.meta?.payloadType)) {
+            activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+            releaseWakeLock().catch(() => {});
+          }
           updateTransfer(transferId, { status: "error" });
           scheduleAutoClear(transferId);
           recvStateRef.current.delete(transferId);
@@ -338,19 +358,59 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       }
       scheduleAutoClear(transferId);
     } else {
-      const blob = new Blob([finalBuffer], { type: meta.mimeType });
-      const url  = URL.createObjectURL(blob);
-      updateTransfer(transferId, {
-        status: "done", progress: 100, url,
-        pendingSave: true, speed: 0,
-        payloadType: meta.payloadType || "file",
-      });
+      // ── Incoming file: acquire wake lock for the duration of disk I/O ────
+      acquireWakeLock().catch(() => {});
+      activeTransferCountRef.current++;
+
+      // ── Try direct-to-disk streaming (Chromium desktop only) ─────────────
+      // This avoids holding the entire file as a Blob in browser RAM.
+      // showSaveFilePicker() prompts the user once — if they cancel, we fall
+      // back to the in-memory Blob path silently.
+      let savedToDisk = false;
+      if (isDiskStreamSupported() && finalBuffer.byteLength > 0) {
+        const ds = await openDiskStream(meta.name, meta.mimeType);
+        if (ds) {
+          try {
+            await ds.write(finalBuffer);
+            await ds.close();
+            savedToDisk = true;
+            updateTransfer(transferId, {
+              status: "done", progress: 100,
+              url: null,          // no object URL — file is on disk
+              pendingSave: false, // already saved
+              speed: 0,
+              diskSaved: true,    // UI can show "Saved to disk" badge
+              payloadType: meta.payloadType || "file",
+            });
+          } catch (writeErr) {
+            console.warn("[DiskStream] write failed, falling back to Blob:", writeErr);
+            await ds.abort().catch(() => {});
+            savedToDisk = false;
+          }
+        }
+      }
+
+      // ── Fallback: Blob → object URL ───────────────────────────────────────
+      if (!savedToDisk) {
+        const blob = new Blob([finalBuffer], { type: meta.mimeType });
+        const url  = URL.createObjectURL(blob);
+        updateTransfer(transferId, {
+          status: "done", progress: 100, url,
+          pendingSave: true, speed: 0,
+          diskSaved: false,
+          payloadType: meta.payloadType || "file",
+        });
+        saveReceivedFile({
+          id: transferId, fileName: meta.name, mimeType: meta.mimeType, blob,
+        }).catch(() => {});
+      }
+
       scheduleAutoClear(transferId);
-      saveReceivedFile({
-        id: transferId, fileName: meta.name, mimeType: meta.mimeType, blob,
-      }).catch(() => {});
       // Fire a native notification when the app is backgrounded on Android
       showTransferNotification(meta.name, meta.size).catch(() => {});
+
+      activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+      releaseWakeLock().catch(() => {});
     }
   }, [updateTransfer, scheduleAutoClear]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -465,6 +525,11 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       updateTransfer(transferId, { status: "connecting", _speedTracker: speedTracker, _peerId: peerId });
     }
 
+    // Acquire wake lock for the duration of this transfer so the screen
+    // doesn't turn off and suspend the WebRTC socket on mobile.
+    activeTransferCountRef.current++;
+    acquireWakeLock().catch(() => {});
+
     // ── 1. Read file into buffer ─────────────────────────────────────────────
     // Large files (> STREAMING_THRESHOLD) are assembled from slices to avoid
     // a single massive allocation. Compression + encryption still require a
@@ -491,12 +556,16 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     } catch {
       updateTransfer(transferId, { status: "error" });
       scheduleAutoClear(transferId);
+      activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+      releaseWakeLock().catch(() => {});
       return;
     }
 
     if (cancelledRef.current.has(transferId)) {
       updateTransfer(transferId, { status: "cancelled" });
       scheduleAutoClear(transferId);
+      activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+      releaseWakeLock().catch(() => {});
       return;
     }
 
@@ -593,11 +662,19 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
               if (doneStreams === nStreams && !errored) {
                 updateTransfer(transferId, { status: "done", progress: 100, speed: 0 });
                 scheduleAutoClear(transferId);
+                activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+                releaseWakeLock().catch(() => {});
                 resolve();
               }
             },
             onError: (err) => {
-              if (!errored) { errored = true; updateTransfer(transferId, { status: "error" }); scheduleAutoClear(transferId); }
+              if (!errored) {
+                errored = true;
+                updateTransfer(transferId, { status: "error" });
+                scheduleAutoClear(transferId);
+                activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+                releaseWakeLock().catch(() => {});
+              }
               reject(err);
             },
           });
@@ -650,8 +727,18 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
           relaySent += bytes;
           updateTransfer(transferId, { progress: Math.min(100, Math.round((relaySent / wireSize) * 100)) });
         },
-        onDone: () => { updateTransfer(transferId, { status: "done", progress: 100, speed: 0 }); scheduleAutoClear(transferId); },
-        onError: () => { updateTransfer(transferId, { status: "error" }); scheduleAutoClear(transferId); },
+        onDone: () => {
+          updateTransfer(transferId, { status: "done", progress: 100, speed: 0 });
+          scheduleAutoClear(transferId);
+          activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+          releaseWakeLock().catch(() => {});
+        },
+        onError: () => {
+          updateTransfer(transferId, { status: "error" });
+          scheduleAutoClear(transferId);
+          activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+          releaseWakeLock().catch(() => {});
+        },
       });
       return;
     }
@@ -660,6 +747,8 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
       errored = true;
       updateTransfer(transferId, { status: "error" });
       scheduleAutoClear(transferId);
+      activeTransferCountRef.current = Math.max(0, activeTransferCountRef.current - 1);
+      releaseWakeLock().catch(() => {});
     }
   }, [getOrCreatePC, setupDataChannel, addTransfer, updateTransfer, scheduleAutoClear, signalingRef, ensurePeerKey, _finaliseReceive]);
 

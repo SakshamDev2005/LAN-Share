@@ -968,10 +968,10 @@ function TransferRow({ t, onCancel }) {
           )}
           {t.status === "done" && t.url && t.pendingSave && (!t.payloadType || t.payloadType === "file") && (
             <a href={t.url} download={t.fileName} className="download-link"
-              rel="noopener noreferrer"
-              onClick={() => {/* user explicitly clicked save */ }}>
-              ↓ Save
-            </a>
+              rel="noopener noreferrer">↓ Save</a>
+          )}
+          {t.status === "done" && t.diskSaved && (
+            <span className="download-link" title="Saved directly to your Downloads folder">✓ Saved to disk</span>
           )}
           {t.status === "done" && t.textData && (
             <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>

@@ -2,25 +2,51 @@
  * transferEngine.js — LanShare high-performance transfer core
  *
  * Optimisations bundled here:
- *  1. 256 KB chunk size  (4× larger than prior 64 KB → 4× fewer messages)
- *  2. Event-driven flow control via bufferedAmountLowThreshold
- *  3. gzip compression for text-like files (native CompressionStream)
- *  4. Rolling 1-second speed telemetry (wget/curl/aria2 style)
+ *  1. Adaptive chunk size: 16 KB minimum, up to 64 KB.
+ *     Smaller chunks mean finer backpressure granularity (the sender can
+ *     pause sooner before the browser's SCTP buffer fills up).
+ *  2. Event-driven flow control via bufferedAmountLowThreshold.
+ *     Pause threshold: 1 MB (spec requirement).
+ *     Resume threshold: 256 KB (spec recommendation).
+ *  3. gzip compression for text-like files (native CompressionStream).
+ *  4. Rolling 1-second speed telemetry (wget/curl/aria2 style).
  *
- *  Parallel-stream splitting (opt 1 from aria2) and full read-ahead (opt 5)
- *  live in useWebRTC.js because they need RTCPeerConnection access.
+ *  Parallel-stream splitting and read-ahead live in useWebRTC.js because
+ *  they need RTCPeerConnection access.
  */
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-/** Chrome SCTP max unfragmented message size.  4× the old 64 KB. */
-export const CHUNK_SIZE = 262_144; // 256 KB
+/**
+ * Default chunk size for DataChannel sends.
+ *
+ * We use 16 KB as the baseline — the original WebRTC SCTP spec safe size.
+ * Chrome/Edge handle up to 256 KB unfragmented, but smaller chunks give
+ * the backpressure check more opportunities to pause before we overshoot
+ * the 1 MB high-water mark, which matters most for large video transfers.
+ *
+ * The effective chunk used in a given transfer is min(CHUNK_SIZE, wireSize).
+ */
+export const CHUNK_SIZE = 16_384; // 16 KB
 
-/** High-water mark: pause sending when buffer exceeds this. */
-const BUFFER_HIGH = CHUNK_SIZE * 8; // 2 MB
+/**
+ * Maximum chunk size. sendSegment grows chunks up to this when the channel
+ * buffer is healthy (bufferedAmount < BUFFER_LOW), keeping throughput high
+ * while still being able to pause promptly.
+ */
+export const CHUNK_SIZE_MAX = 65_536; // 64 KB
 
-/** Resume threshold passed to bufferedAmountLowThreshold. */
-const BUFFER_LOW  = CHUNK_SIZE * 2; // 512 KB
+/**
+ * High-water mark: pause sending when bufferedAmount exceeds this.
+ * Spec value used in the prompt: 1 MB.
+ */
+const BUFFER_HIGH = 1_048_576; // 1 MB
+
+/**
+ * Resume threshold passed to bufferedAmountLowThreshold.
+ * We wait until the buffer drains well below the high mark before resuming.
+ */
+const BUFFER_LOW = 262_144; // 256 KB
 
 // ─── Compression ──────────────────────────────────────────────────────────────
 
@@ -138,27 +164,51 @@ export async function decompress(buffer) {
  * Send one segment (byte range) of a pre-read ArrayBuffer over a single
  * RTCDataChannel, with event-driven backpressure (no setTimeout polling).
  *
+ * Chunk sizing is adaptive:
+ *  - Starts at CHUNK_SIZE (16 KB).
+ *  - Grows by 2× on each unthrottled call, up to CHUNK_SIZE_MAX (64 KB).
+ *  - Resets to CHUNK_SIZE after any backpressure pause.
+ * This ramps throughput quickly on fast links while keeping pauses short
+ * on slow ones.
+ *
+ * Backpressure logic (spec-compliant):
+ *  - Before each send: if bufferedAmount > BUFFER_HIGH (1 MB), set
+ *    bufferedAmountLowThreshold = BUFFER_LOW (256 KB) and wait for the
+ *    bufferedamountlow event before sending the next chunk.
+ *  - This is fully event-driven — no setTimeout polling.
+ *
  * @param {RTCDataChannel} channel        - Already-open data channel.
- * @param {ArrayBuffer}    fileBuffer     - Full file data (read-ahead).
+ * @param {ArrayBuffer}    fileBuffer     - Full wire data for this segment.
  * @param {number}         segStart       - Byte offset within fileBuffer.
- * @param {number}         segEnd         - Exclusive end byte (segStart + segLen).
+ * @param {number}         segEnd         - Exclusive end byte.
  * @param {object}         opts
  * @param {function}       opts.isCancelled  - () => bool
- * @param {function}       opts.onProgress   - (bytesSentThisSegment) => void
+ * @param {function}       opts.onProgress   - (bytesSentThisCall) => void
  * @param {function}       opts.onDone       - () => void
  * @param {function}       opts.onError      - (err) => void
  * @param {object}         opts.speedTracker - from makeSpeedTracker()
  */
 export function sendSegment(channel, fileBuffer, segStart, segEnd, opts) {
   const { isCancelled, onProgress, onDone, onError, speedTracker } = opts;
-  let offset = segStart;
+
+  if (channel.readyState !== "open") {
+    onError(new Error(`DataChannel not open (state: ${channel.readyState})`));
+    return;
+  }
+
+  let offset      = segStart;
+  let currentChunk = CHUNK_SIZE; // adaptive — grows toward CHUNK_SIZE_MAX
 
   function sendNextChunk() {
     if (isCancelled()) { channel.close(); return; }
     if (offset >= segEnd) { onDone(); return; }
 
-    // Backpressure: wait for bufferedAmountLowThreshold event
+    // ── Backpressure check ────────────────────────────────────────────────
+    // Pause when the SCTP send buffer exceeds the 1 MB high-water mark.
+    // Reset chunk size so we approach the buffer edge conservatively after
+    // resuming — avoids overshooting again on the first post-resume send.
     if (channel.bufferedAmount > BUFFER_HIGH) {
+      currentChunk = CHUNK_SIZE; // conservative after a pause
       channel.bufferedAmountLowThreshold = BUFFER_LOW;
       channel.onbufferedamountlow = () => {
         channel.onbufferedamountlow = null;
@@ -167,12 +217,20 @@ export function sendSegment(channel, fileBuffer, segStart, segEnd, opts) {
       return;
     }
 
-    const end  = Math.min(offset + CHUNK_SIZE, segEnd);
+    // ── Adaptive chunk growth ─────────────────────────────────────────────
+    // Double the chunk size each step (TCP slow-start style) until we hit
+    // the cap or reach the end of the segment.
+    currentChunk = Math.min(currentChunk * 2, CHUNK_SIZE_MAX);
+
+    const end   = Math.min(offset + currentChunk, segEnd);
     const chunk = fileBuffer.slice(offset, end);
-    const len  = chunk.byteLength;
+    const len   = chunk.byteLength;
 
     try {
-      if (channel.readyState !== "open") { onError(new Error("channel closed")); return; }
+      if (channel.readyState !== "open") {
+        onError(new Error("DataChannel closed mid-transfer"));
+        return;
+      }
       channel.send(chunk);
     } catch (e) {
       onError(e);
