@@ -495,6 +495,115 @@ function GuidePage({ onBack }) {
   );
 }
 
+// ─── Room Switcher ────────────────────────────────────────────────────────────
+// Shows the current connection mode (Auto LAN vs Custom Room) and lets the
+// user switch between them without leaving the main view.
+
+function RoomSwitcher({ status, myIP, onEnterRoom, onShareAnywhere, onJoinRoom }) {
+  const [mode,     setMode]     = useState("auto"); // "auto" | "custom"
+  const [roomCode, setRoomCode] = useState("");
+  const [copied,   setCopied]   = useState(false);
+
+  // Detect if currently in a custom room via ?room= query param
+  const queryRoom = new URLSearchParams(window.location.search).get("room");
+
+  const shareableUrl = roomCode.trim()
+    ? `${window.location.protocol}//${window.location.host}${window.location.pathname}?room=${encodeURIComponent(roomCode.trim())}`
+    : null;
+
+  const handleJoin = () => {
+    const code = roomCode.trim();
+    if (!code) return;
+    onEnterRoom(code);
+    // Update the URL so a refresh lands in the same room
+    const url = new URL(window.location.href);
+    url.searchParams.set("room", code);
+    window.history.pushState({}, "", url.toString());
+  };
+
+  const handleLeave = () => {
+    setMode("auto");
+    setRoomCode("");
+    onEnterRoom(null); // null → server assigns LAN room
+    const url = new URL(window.location.href);
+    url.searchParams.delete("room");
+    window.history.pushState({}, "", url.toString());
+  };
+
+  const handleCopy = () => {
+    if (!shareableUrl) return;
+    navigator.clipboard.writeText(shareableUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {});
+  };
+
+  const isInCustomRoom = queryRoom || mode === "custom";
+
+  return (
+    <div className="room-switcher">
+      <div className="room-switcher-tabs">
+        <button
+          className={`rs-tab ${!isInCustomRoom ? "active" : ""}`}
+          onClick={handleLeave}
+          title="Automatic LAN discovery — devices on the same Wi-Fi appear instantly">
+          🏠 Auto LAN
+        </button>
+        <button
+          className={`rs-tab ${isInCustomRoom ? "active" : ""}`}
+          onClick={() => setMode("custom")}
+          title="Enter a room code to connect across different networks">
+          🌐 Custom Room
+        </button>
+      </div>
+
+      {!isInCustomRoom && (
+        <p className="rs-hint">
+          Devices on the same Wi-Fi appear automatically.
+          {myIP && <span className="rs-ip"> Your IP: <code>{myIP}</code></span>}
+        </p>
+      )}
+
+      {(isInCustomRoom || mode === "custom") && (
+        <div className="rs-custom">
+          <div className="rs-input-row">
+            <input
+              className="rs-input"
+              value={roomCode || queryRoom || ""}
+              onChange={(e) => setRoomCode(e.target.value.trim())}
+              placeholder="Enter room code…"
+              onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+              maxLength={48}
+            />
+            <button className="btn-get rs-join-btn" onClick={handleJoin}
+              disabled={!roomCode.trim() && !queryRoom}>
+              Join
+            </button>
+          </div>
+          <div className="rs-actions">
+            <button className="btn-sm" onClick={onShareAnywhere} title="Create a private invite room with QR code">
+              🌐 Share Anywhere
+            </button>
+            <button className="btn-sm" onClick={onJoinRoom} title="Join using an invite link">
+              🔗 Join via Link
+            </button>
+            {shareableUrl && (
+              <button className="btn-sm" onClick={handleCopy}>
+                {copied ? "✓ Copied!" : "📋 Copy Link"}
+              </button>
+            )}
+            {isInCustomRoom && (
+              <button className="btn-sm btn-danger" onClick={handleLeave}>
+                ✕ Leave Room
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Peer Card ────────────────────────────────────────────────────────────────
 
 function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
@@ -504,6 +613,17 @@ function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
     e.stopPropagation();
     onToggleTrust(peer.id);
   };
+
+  // Connection type badge derived from the transport string set by classifyTransport()
+  // and the roomMode set by the server in peer-list broadcasts.
+  function ConnectionBadge() {
+    const t = peer.transport;
+    if (!t || t === "unknown") return null;
+    if (t === "direct") return <span className="badge-conn badge-conn-direct" title="Direct LAN connection — full local speed">🟢 LAN Direct</span>;
+    if (t === "stun")   return <span className="badge-conn badge-conn-stun"   title="Internet P2P via STUN — no relay needed">🔵 Internet P2P</span>;
+    if (t === "turn")   return <span className="badge-conn badge-conn-turn"   title="Relayed via TURN — strict NAT / CGNAT detected">🟡 Relayed</span>;
+    return null;
+  }
 
   return (
     <div className={`peer-card ${isSelected ? "selected" : ""}`}
@@ -529,6 +649,7 @@ function PeerCard({ peer, isSelected, onSelect, isTrusted, onToggleTrust }) {
       </div>
       <div className="pc-pills">
         {peer.os && <span className="pill pill-os">{peer.os.name}</span>}
+        <ConnectionBadge />
       </div>
     </div>
   );
@@ -1493,7 +1614,7 @@ export default function App() {
     binaryHandlerRef.current?.(data);
   }, []);
 
-  const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef, enterPrivateRoom, createInvite, joinInvite } = useSignaling(
+  const { status, myId, myIP, deviceInfo, myKeyPair, myFingerprint, send, reconnect, wsRef, enterPrivateRoom, sendRegister, createInvite, joinInvite } = useSignaling(
     SIGNALING_URL,
     config?.name ?? "Unknown",
     handleSignalingMsg,
@@ -1503,7 +1624,7 @@ export default function App() {
   useEffect(() => { myIdRef.current = myId; }, [myId]);
   useEffect(() => { signalingRef.current = (obj) => send(obj); }, [send]);
 
-  const { handleSignalingMessage, handleBinaryMessage, sendPayload, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers } =
+  const { handleSignalingMessage, handleBinaryMessage, sendPayload, requestFile, cancelTransfer, clearFinished, setSharedFiles, onPeersUpdated, transfers, getPeerTransport } =
     useWebRTC(myId, signalingRef, wsRef, myKeyPair, handleIncomingChat);
 
   useEffect(() => { sendPayloadRef.current = sendPayload; }, [sendPayload]);
@@ -1704,21 +1825,28 @@ export default function App() {
         <main className="main">
 
           {/* Col 1: Peers */}
-          <section className={`panel peers-panel ${mobileTab === 'peers' ? 'mobile-active' : ''}`} aria-label="Discovered peers on the local network">
+          <section className={`panel peers-panel ${mobileTab === 'peers' ? 'mobile-active' : ''}`} aria-label="Discovered peers">
             <div className="panel-header">
               <span className="panel-title">PEERS</span>
               <span className="peer-count">{peers.length}</span>
             </div>
+            <RoomSwitcher
+              status={status}
+              myIP={myIP}
+              onEnterRoom={(code) => { if (code) enterPrivateRoom(code); else sendRegister(null); }}
+              onShareAnywhere={() => setShowShareAnywhere(true)}
+              onJoinRoom={() => setShowJoinModal(true)}
+            />
             {peers.length === 0 ? (
               <div className="empty-peers">
                 <div className="pulse-ring" />
                 <p>Scanning…</p>
-                <p className="hint">Open on another device on the same Wi-Fi, or use <strong>Share Anywhere</strong> for cross-network.</p>
+                <p className="hint">Open on another device on the same Wi-Fi, or use <strong>Custom Room</strong> for cross-network.</p>
               </div>
             ) : (
               <div className="peer-list">
                 {peers.map((p) => (
-                  <PeerCard key={p.id} peer={p}
+                  <PeerCard key={p.id} peer={{ ...p, transport: getPeerTransport(p.id) }}
                     isSelected={selectedPeer?.id === p.id}
                     onSelect={setSelectedPeer}
                     isTrusted={trustedPeers.has(p.id)}
@@ -2069,6 +2197,30 @@ function GlobalStyles() {
       .badge-transport-stun   { background: rgba(30,144,255,0.12); color: var(--blue); border: 1px solid rgba(30,144,255,0.3); }
       .badge-transport-turn   { background: rgba(245,166,35,0.12); color: var(--amber); border: 1px solid rgba(245,166,35,0.3); }
       .badge-transport-relay  { background: rgba(167,139,250,0.12); color: var(--purple); border: 1px solid rgba(167,139,250,0.3); }
+
+      /* ─── Connection type badges (on PeerCard) ─── */
+      .badge-conn { font-family: var(--font-mono); font-size: 9px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; cursor: default; }
+      .badge-conn-direct { background: rgba(0,229,160,0.12);  color: var(--green); border: 1px solid rgba(0,229,160,0.3);  }
+      .badge-conn-stun   { background: rgba(30,144,255,0.12); color: var(--blue);  border: 1px solid rgba(30,144,255,0.3); }
+      .badge-conn-turn   { background: rgba(245,166,35,0.12); color: var(--amber); border: 1px solid rgba(245,166,35,0.3); }
+
+      /* ─── Room Switcher ─── */
+      .room-switcher { padding: 8px 10px; border-bottom: 1px solid var(--border); flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; }
+      .room-switcher-tabs { display: flex; gap: 4px; }
+      .rs-tab { flex: 1; font-family: var(--font-mono); font-size: 10px; padding: 5px 6px; background: var(--bg3); border: 1px solid var(--border); color: var(--text-dim); border-radius: var(--radius); cursor: pointer; transition: all 0.15s; white-space: nowrap; }
+      .rs-tab:hover { border-color: var(--border-bright); color: var(--text); }
+      .rs-tab.active { border-color: var(--green); color: var(--green); background: rgba(0,229,160,0.08); }
+      .rs-hint { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); line-height: 1.4; }
+      .rs-ip { color: var(--blue); }
+      .rs-ip code { font-family: var(--font-mono); }
+      .rs-custom { display: flex; flex-direction: column; gap: 6px; }
+      .rs-input-row { display: flex; gap: 6px; }
+      .rs-input { flex: 1; background: var(--bg3); border: 1px solid var(--border-bright); color: var(--text-bright); padding: 6px 8px; border-radius: var(--radius); font-family: var(--font-mono); font-size: 11px; outline: none; min-width: 0; }
+      .rs-input:focus { border-color: var(--green); }
+      .rs-input::placeholder { color: var(--text-dim); }
+      .rs-join-btn { padding: 4px 10px; flex-shrink: 0; }
+      .rs-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+
       .fingerprint-badge { font-family: var(--font-mono); font-size: 9px; color: #a855f7; background: rgba(168,85,247,0.1); padding: 2px 6px; border-radius: 4px; cursor: help; white-space: nowrap; margin-left: 6px; }
       .footer-fp { color: #a855f7; cursor: help; font-family: var(--font-mono); }
       .btn-cancel { margin-left: auto; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255,76,76,0.3); background: transparent; color: var(--red); cursor: pointer; font-size: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s; opacity: 0.7; }

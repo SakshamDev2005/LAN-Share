@@ -4,9 +4,9 @@ import { generateKeyPair, keyFingerprint } from "../utils/crypto.js";
 import { getOrCreateIdentity } from "../utils/identity.js";
 import { onNetworkChange } from "../utils/capacitor.js";
 
-const PING_INTERVAL_MS       = 25_000;
-const RECONNECT_BASE_DELAY_MS = 1_000;
-const RECONNECT_MAX_DELAY_MS  = 10_000;
+const PING_INTERVAL_MS        = 20_000; // 20 s — matches server heartbeat expectation
+const RECONNECT_BASE_DELAY_MS =  1_000;
+const RECONNECT_MAX_DELAY_MS  =  8_000; // 1 → 2 → 4 → 8 s cap
 
 export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessage) {
   const wsRef               = useRef(null);
@@ -81,10 +81,16 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
   }, []);
 
   // ── enterPrivateRoom ──────────────────────────────────────────────────────
-  // Re-registers the client into a specific room (used by Receive Mode and
-  // after a successful invite-join).
+  // Re-registers the client into a specific room.
+  // If the roomId looks like a user-entered short code (no prefix) it gets
+  // prefixed with "wan:" so it lands in the cross-network namespace and can
+  // never collide with an auto-generated "lan:" LAN room.
   const enterPrivateRoom = useCallback((roomId) => {
-    sendRegister(roomId);
+    let id = roomId;
+    if (id && !id.startsWith("lan:") && !id.startsWith("wan:") && id.length < 36) {
+      id = `wan:${id}`;
+    }
+    sendRegister(id);
   }, [sendRegister]);
 
   // ── createInvite ──────────────────────────────────────────────────────────
@@ -202,12 +208,27 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
         deviceInfoRef.current = info;
 
         // ── Room assignment ───────────────────────────────────────────────
+        // Priority (highest first):
+        //  1. ?room=<code> query param  → cross-network "wan:" room
+        //  2. #room=<id>  hash param    → explicit named room (legacy)
+        //  3. #receive=<peerId>         → private receive-mode room
+        //  4. No param                 → server assigns "lan:<ip_hash>"
+        const searchParams  = new URLSearchParams(window.location.search);
         const hashParams    = new URLSearchParams(window.location.hash.slice(1));
-        const explicitRoom  = hashParams.get("room")    || null;
-        const receiveTarget = hashParams.get("receive") || null;
 
-        let roomId = explicitRoom || receiveTarget || null;
-        if (receiveTarget && receiveTarget === msg.peerId) roomId = msg.peerId;
+        const queryRoom     = searchParams.get("room");   // ?room=<code>
+        const hashRoom      = hashParams.get("room");     // #room=<id>
+        const receiveTarget = hashParams.get("receive");  // #receive=<peerId>
+
+        let roomId = null;
+        if (queryRoom) {
+          // Prefix with wan: so the server knows it's a cross-network room
+          roomId = queryRoom.startsWith("wan:") ? queryRoom : `wan:${queryRoom}`;
+        } else if (hashRoom) {
+          roomId = hashRoom;
+        } else if (receiveTarget) {
+          roomId = receiveTarget === msg.peerId ? msg.peerId : receiveTarget;
+        }
 
         ws.send(JSON.stringify({
           type:           "register",
@@ -342,10 +363,11 @@ export function useSignaling(serverUrl, preferredName, onMessage, onBinaryMessag
     reconnect:        connect,
     wsRef,
     enterPrivateRoom,
+    sendRegister,     // exposed so App can re-register with null for LAN mode
     // Invite API
     createInvite,
     joinInvite,
-    invite,           // current active invite (null if none)
+    invite,
     clearInvite:      () => setInvite(null),
   };
 }

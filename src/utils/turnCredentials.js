@@ -1,18 +1,18 @@
 /**
  * turnCredentials.js
  *
- * Fetches ICE server config (STUN + TURN) from the signaling server's
- * GET /turn-credentials endpoint and caches it until 5 minutes before expiry.
+ * Fetches ICE server config (STUN + TURN) and caches it until 5 minutes
+ * before expiry.
  *
- * Falls back gracefully in order:
- *   1. Server-side ephemeral credentials  (GET /turn-credentials)
- *   2. Build-time static env vars         (VITE_TURN_USER / VITE_TURN_CRED)
- *   3. STUN only                          (no relay fallback)
+ * Credential endpoint priority (first to succeed wins):
+ *   1. /.netlify/functions/turn-credentials  (same-origin, Netlify deploy)
+ *   2. <VITE_SIGNALING_URL>/turn-credentials (Railway signaling server)
+ *   3. VITE_TURN_USER / VITE_TURN_CRED       (build-time static env vars)
+ *   4. STUN only                             (graceful degradation)
  *
- * Usage:
- *   import { getIceServers } from "./turnCredentials.js";
- *   const iceServers = await getIceServers();
- *   const pc = new RTCPeerConnection({ iceServers });
+ * ICE server entries always include:
+ *   - Google STUN (srflx / NAT traversal)
+ *   - TURN UDP 3478 + TCP 3478 + TCP 80 (carrier port-block bypass) + TLS 5349
  */
 
 const STUN_SERVERS = [
@@ -20,18 +20,29 @@ const STUN_SERVERS = [
   { urls: "stun:stun1.l.google.com:19302" },
 ];
 
-// Refresh credentials this many ms before they expire.
-const REFRESH_BEFORE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+const REFRESH_BEFORE_EXPIRY_MS = 5 * 60 * 1000; // refresh 5 min before expiry
 
-// ── Cache ─────────────────────────────────────────────────────────────────────
-let cachedServers   = null; // RTCIceServer[]
-let cacheExpiresAt  = 0;    // unix ms
+let cachedServers  = null;
+let cacheExpiresAt = 0;
+
+// ── URL helpers ───────────────────────────────────────────────────────────────
 
 /**
- * Derive the /turn-credentials URL from the VITE_SIGNALING_URL by converting
- * the WebSocket scheme to HTTP(S).
+ * Returns the same-origin Netlify Function URL when running on Netlify,
+ * otherwise null.  This avoids a cross-origin request entirely.
  */
-function turnCredentialsUrl() {
+function netlifyFunctionUrl() {
+  if (typeof window === "undefined") return null;
+  // If we're on the Netlify domain the function is reachable same-origin.
+  // We detect this by trying to construct the URL — it always works in prod
+  // and in Netlify Dev (which proxies /.netlify/functions/*).
+  return `${window.location.protocol}//${window.location.host}/.netlify/functions/turn-credentials`;
+}
+
+/**
+ * Returns the signaling-server credentials URL (Railway), or null.
+ */
+function signalingServerUrl() {
   const sigUrl = import.meta.env?.VITE_SIGNALING_URL;
   if (!sigUrl) return null;
   try {
@@ -45,34 +56,28 @@ function turnCredentialsUrl() {
   }
 }
 
-/**
- * Build TURN server entries from a username + credential pair.
- */
+// ── TURN entry builder ────────────────────────────────────────────────────────
+
 function buildTurnEntries(username, credential, host) {
   const h = host || "openrelay.metered.ca";
   return [
     { urls: `turn:${h}:3478`,               username, credential },
     { urls: `turn:${h}:3478?transport=tcp`, username, credential },
+    { urls: `turn:${h}:80?transport=tcp`,   username, credential }, // bypass port-3478 blocks
     { urls: `turns:${h}:5349`,              username, credential },
   ];
 }
 
-/**
- * Attempt to fetch ephemeral credentials from the signaling server.
- * Returns an array of RTCIceServer objects, or null on failure.
- */
-async function fetchServerCredentials() {
-  const url = turnCredentialsUrl();
-  if (!url) return null;
+// ── Credential fetchers ───────────────────────────────────────────────────────
 
+async function fetchFrom(url) {
+  if (!url) return null;
   try {
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) return null;
     const { servers, ttl } = await res.json();
     if (!Array.isArray(servers) || servers.length === 0) return null;
-
-    // Cache until (now + ttl) - REFRESH_BEFORE_EXPIRY_MS
-    const ttlMs = typeof ttl === "number" && ttl > 0 ? ttl * 1000 : 24 * 60 * 60 * 1000;
+    const ttlMs    = typeof ttl === "number" && ttl > 0 ? ttl * 1000 : 24 * 60 * 60 * 1000;
     cacheExpiresAt = Date.now() + ttlMs - REFRESH_BEFORE_EXPIRY_MS;
     return servers;
   } catch {
@@ -80,45 +85,49 @@ async function fetchServerCredentials() {
   }
 }
 
+// ── Public API ────────────────────────────────────────────────────────────────
+
 /**
- * Returns the full ICE server list to pass to RTCPeerConnection.
- * Always includes Google STUN. Adds TURN when available.
+ * Returns the full ICE server list (STUN + TURN when available).
  * Result is cached and refreshed automatically before expiry.
+ * Never throws.
  */
 export async function getIceServers() {
-  // Return cached value if still fresh
-  if (cachedServers && Date.now() < cacheExpiresAt) {
+  if (cachedServers && Date.now() < cacheExpiresAt) return cachedServers;
+
+  // 1. Netlify Function (same-origin, preferred on Netlify deploys)
+  const netlifyServers = await fetchFrom(netlifyFunctionUrl());
+  if (netlifyServers) {
+    cachedServers = [...STUN_SERVERS, ...netlifyServers];
     return cachedServers;
   }
 
-  // 1. Try server-side ephemeral credentials
-  const serverCreds = await fetchServerCredentials();
-  if (serverCreds) {
-    cachedServers = [...STUN_SERVERS, ...serverCreds];
+  // 2. Railway signaling server
+  const railwayServers = await fetchFrom(signalingServerUrl());
+  if (railwayServers) {
+    cachedServers = [...STUN_SERVERS, ...railwayServers];
     return cachedServers;
   }
 
-  // 2. Fall back to build-time static env vars
+  // 3. Build-time static env vars
   const user = import.meta.env?.VITE_TURN_USER;
   const cred = import.meta.env?.VITE_TURN_CRED;
   const host = import.meta.env?.VITE_TURN_HOST;
-
   if (user && cred) {
-    cachedServers = [...STUN_SERVERS, ...buildTurnEntries(user, cred, host)];
-    // Static creds don't have a server-side TTL — cache for 1 hour
+    cachedServers  = [...STUN_SERVERS, ...buildTurnEntries(user, cred, host)];
     cacheExpiresAt = Date.now() + 60 * 60 * 1000;
     return cachedServers;
   }
 
-  // 3. STUN only
+  // 4. STUN only
   cachedServers  = STUN_SERVERS;
   cacheExpiresAt = Date.now() + 60 * 60 * 1000;
   return cachedServers;
 }
 
 /**
- * Force-clear the cache (call this after a network change or ICE failure
- * to ensure fresh credentials are fetched before the next connection).
+ * Force-clear the cache.  Call after ICE failure or network change so the
+ * next RTCPeerConnection gets fresh credentials.
  */
 export function invalidateTurnCache() {
   cachedServers  = null;

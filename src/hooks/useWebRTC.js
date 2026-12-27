@@ -893,5 +893,7 @@ export function useWebRTC(myId, signalingRef, wsRef, myKeyPair, onIncomingChat) 
     setSharedFiles,
     onPeersUpdated,
     transfers,
+    // Returns the current transport type for a connected peer (for the badge)
+    getPeerTransport: (peerId) => peerTransportRef.current.get(peerId) ?? null,
   };
 }
