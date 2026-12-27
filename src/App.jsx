@@ -239,6 +239,9 @@ function Navbar({ activePage, onNavigate, onOpenFeedback }) {
               <span>{item.label}</span>
             </button>
           ))}
+          <a className="nav-link" href="/how-it-works.html">How It Works</a>
+          <a className="nav-link" href="/phone-to-pc-file-transfer.html">Phone to PC</a>
+          <a className="nav-link" href="/privacy.html">Privacy</a>
           <button className="nav-link" onClick={() => handleNav("feedback")}>
             <FeedbackIcon />
             <span>Feedback</span>
@@ -279,6 +282,9 @@ function Navbar({ activePage, onNavigate, onOpenFeedback }) {
             <FeedbackIcon />
             <span>Feedback</span>
           </button>
+          <a className="nav-mobile-link" href="/how-it-works.html">How It Works</a>
+          <a className="nav-mobile-link" href="/phone-to-pc-file-transfer.html">Phone to PC Guide</a>
+          <a className="nav-mobile-link" href="/privacy.html">Privacy</a>
           <div className="nav-mobile-divider" />
           <div className="nav-mobile-socials">
             <a href="https://github.com/Sakshamdev2005" target="_blank" rel="noopener noreferrer"
@@ -1368,6 +1374,12 @@ function SetupModal({ onConnect }) {
       <div className="modal" role="dialog" aria-labelledby="setup-title" aria-describedby="setup-desc">
         <h2 id="setup-title" className="modal-logo"><span className="lb">[</span>LanShare<span className="lb">]</span></h2>
         <p id="setup-desc" className="modal-sub">P2P file sharing — same network or anywhere in the world</p>
+        <nav className="setup-links" aria-label="Explore LanShare before connecting">
+          <a href="/guide">Guide</a>
+          <a href="/how-it-works.html">How It Works</a>
+          <a href="/phone-to-pc-file-transfer.html">Phone to PC</a>
+          <a href="/privacy.html">Privacy</a>
+        </nav>
         <div className="field">
           <label>Your Display Name</label>
           <input value={name} onChange={(e) => setName(normalizeDisplayName(e.target.value))}
@@ -1767,10 +1779,6 @@ export default function App() {
 
   const shareTransfers = transfers.filter((transfer) => transfer.payloadType !== "chat");
 
-  if (!config) {
-    return (<><GlobalStyles /><SetupModal onConnect={(name) => setConfig({ name })} /></>);
-  }
-
   if (activePage === "guide") {
     return (
       <>
@@ -1782,6 +1790,10 @@ export default function App() {
         </div>
       </>
     );
+  }
+
+  if (!config) {
+    return (<><GlobalStyles /><SetupModal onConnect={(name) => setConfig({ name })} /></>);
   }
 
   if (activePage === "chat") {
@@ -2077,7 +2089,6 @@ function SeoHomepage() {
         <nav aria-label="SEO footer navigation">
           <a href="/">Home</a>
           <a href="/how-it-works.html">How It Works</a>
-          <a href="/phone-to-pc-file-transfer.html">Phone to PC Guide</a>
           <a href="/phone-to-pc-file-transfer.html">Phone to PC Guide</a>
           <a href="/privacy.html">Privacy</a>
           <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -2444,6 +2455,9 @@ function GlobalStyles() {
       .modal { background: var(--bg2); border: 1px solid var(--border-bright); border-radius: 12px; padding: 40px 36px; width: 440px; max-width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 0 60px rgba(0,229,160,0.06), 0 24px 48px rgba(0,0,0,0.5); -webkit-overflow-scrolling: touch; }
       .modal-logo { font-family: var(--font-mono); font-size: 28px; font-weight: 600; color: var(--green); text-align: center; }
       .modal-sub { text-align: center; color: var(--text-dim); font-size: 13px; margin-top: -12px; }
+      .setup-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; background: var(--bg3); }
+      .setup-links a { color: var(--text-dim); font-family: var(--font-mono); font-size: 10px; text-align: center; text-decoration: none; padding: 6px 4px; border: 1px solid var(--border); border-radius: var(--radius); }
+      .setup-links a:hover { color: var(--green); border-color: var(--border-bright); background: rgba(0,229,160,0.04); }
       .field { display: flex; flex-direction: column; gap: 6px; }
       .field label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 1.5px; color: var(--text-dim); text-transform: uppercase; }
       .field input { background: var(--bg3); border: 1px solid var(--border-bright); color: var(--text-bright); padding: 10px 12px; border-radius: var(--radius); font-family: var(--font-mono); font-size: 16px; outline: none; transition: border-color 0.15s; -webkit-appearance: none; }
