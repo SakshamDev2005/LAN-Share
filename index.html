@@ -15,36 +15,57 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <!-- ─── Primary Meta ──────────────────────────────────────────────── -->
-  <title>LanShare | Free P2P File Sharing & Chat — Same Network or Anywhere</title>
+  <title>LanShare — Free Browser P2P File Sharing &amp; Chat (No App Install)</title>
   <meta name="description"
-    content="LanShare lets you share files and chat peer-to-peer across any network — same Wi-Fi, different Wi-Fi, or mobile data. WebRTC-powered, end-to-end encrypted, no account required. Now with Android app support." />
+    content="Free browser-to-browser P2P file sharing and local network chat using WebRTC. Transfer files from phone to PC over Wi-Fi or across networks with no app install, no sign-up, and no cloud upload." />
   <meta name="keywords"
-    content="P2P file sharing, cross-network file transfer, peer-to-peer file sharing, WebRTC file transfer, share files across networks, share files between phones, file sharing without cloud, encrypted file transfer, LAN file sharing, Wi-Fi file sharing, mobile file sharing, Android file sharing, share files online, direct file transfer, no sign-up file sharing, LanShare, Saksham, SyberVerse, Share Anywhere, TURN relay, WebRTC chat" />
+    content="transfer files without USB, browser P2P file sharing, WebRTC file transfer, share files from Android to PC over Wi-Fi, transfer files between phone and laptop, no app file sharing, peer-to-peer file transfer, Wi-Fi file sharing, cross-network file transfer, LAN file sharing, encrypted file transfer, LanShare, share files without cloud, instant file transfer browser" />
   <meta name="author" content="Saksham (SyberVerse)" />
   <meta name="creator" content="Saksham (SyberVerse)" />
   <meta name="publisher" content="SyberVerse" />
   <meta name="application-name" content="LanShare" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <link rel="me" href="https://github.com/SakshamDev2005" />
-  <meta name="robots" content="index, follow" />
+
+  <!-- ─── Canonical & Robots ────────────────────────────────────────── -->
   <link rel="canonical" href="https://lanshare.netlify.app/" />
+  <meta name="robots" content="index, follow" />
+
+  <!--
+    If the URL contains ?room=, this page is a live session URL — not a
+    public content page. Inject noindex so Google never indexes session
+    URLs and creates duplicate-content or thin-page issues.
+  -->
+  <script>
+    if (new URLSearchParams(window.location.search).has('room')) {
+      var m = document.createElement('meta');
+      m.name = 'robots'; m.content = 'noindex, nofollow';
+      document.head.appendChild(m);
+      var c = document.querySelector('link[rel="canonical"]');
+      if (c) c.remove();
+    }
+  </script>
 
   <!-- ─── Open Graph / Facebook ─────────────────────────────────────── -->
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://lanshare.netlify.app/" />
-  <meta property="og:title" content="LanShare | P2P File Sharing & Chat — Any Network, No Account" />
-  <meta property="og:description"
-    content="Share files and chat directly between any two devices — same Wi-Fi, different networks, or mobile data. End-to-end encrypted WebRTC. No cloud upload, no account, no install." />
-  <meta property="og:site_name" content="LanShare" />
-  <meta property="og:locale" content="en_US" />
+  <meta property="og:type"        content="website" />
+  <meta property="og:url"         content="https://lanshare.netlify.app/" />
+  <meta property="og:site_name"   content="LanShare" />
+  <meta property="og:title"       content="LanShare — Free Browser P2P File Sharing (No App Install)" />
+  <meta property="og:description" content="Send files between any two devices instantly — no app, no account, no cloud. Works across same Wi-Fi or different networks. End-to-end encrypted." />
+  <meta property="og:image"       content="https://lanshare.netlify.app/og-banner.png" />
+  <meta property="og:image:width"  content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt"    content="LanShare — P2P file sharing in any browser" />
+  <meta property="og:locale"      content="en_US" />
 
   <!-- ─── Twitter Card ──────────────────────────────────────────────── -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:url" content="https://lanshare.netlify.app/" />
-  <meta name="twitter:title" content="LanShare — P2P File Transfer Across Any Network" />
-  <meta name="twitter:description"
-    content="Share files peer-to-peer from any network — same Wi-Fi, Jio, Airtel, anywhere with internet. Encrypted, no account, works in browser and on Android." />
-  <meta name="twitter:creator" content="@SyberVerse" />
+  <meta name="twitter:card"        content="summary_large_image" />
+  <meta name="twitter:site"        content="@SyberVerse" />
+  <meta name="twitter:creator"     content="@SyberVerse" />
+  <meta name="twitter:url"         content="https://lanshare.netlify.app/" />
+  <meta name="twitter:title"       content="LanShare — P2P File Transfer in Any Browser" />
+  <meta name="twitter:description" content="No app install. No cloud. Just open in your browser on two devices and transfer files instantly — same Wi-Fi or different networks." />
+  <meta name="twitter:image"       content="https://lanshare.netlify.app/og-banner.png" />
 
   <!-- ─── Favicons & Theme ──────────────────────────────────────────── -->
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -60,170 +81,202 @@
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@300;400;500;600;700&display=swap"
     rel="stylesheet" />
 
-  <!-- ─── Structured Data — WebApplication JSON-LD ──────────────────── -->
+  <!-- ─── JSON-LD: WebApplication ───────────────────────────────────── -->
   <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebApplication",
-      "name": "LanShare",
-      "url": "https://lanshare.netlify.app/",
-      "alternateName": ["LAN Share", "P2P File Sharing App", "Cross-Network File Transfer"],
-      "description": "Free peer-to-peer file sharing and chat between any two devices on any network. Uses WebRTC with STUN/TURN for direct connections across different Wi-Fi networks and mobile data. End-to-end encrypted with AES-256-GCM. No account, no cloud upload, no install.",
-      "applicationCategory": "UtilitiesApplication",
-      "operatingSystem": "Any (Web Browser, Android)",
-      "browserRequirements": "Requires a modern browser with WebRTC support (Chrome 80+, Firefox 75+, Safari 15+, Edge 80+)",
-      "offers": {
-        "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "USD"
-      },
-      "featureList": [
-        "Cross-network peer-to-peer file sharing",
-        "Share files between different Wi-Fi networks",
-        "Share files between mobile data and Wi-Fi",
-        "WebRTC DataChannel file transfer with STUN and TURN relay",
-        "Invite link and QR code for cross-network pairing",
-        "End-to-end AES-256-GCM encryption",
-        "SHA-256 file integrity verification",
-        "No cloud upload — files transferred directly peer-to-peer",
-        "No account or sign-up required",
-        "Real-time peer-to-peer chat",
-        "Works on Windows, macOS, Linux, iOS, Android",
-        "Android app via Capacitor",
-        "Automatic nearby device discovery on same Wi-Fi",
-        "Drag-and-drop file sharing",
-        "Transfer progress, speed, and transport type display",
-        "Offline file storage in browser (PWA)",
-        "Large file support with streaming"
-      ],
-      "softwareVersion": "4.0",
-      "author": {
-        "@type": "Person",
-        "name": "Saksham (SyberVerse)",
-        "url": "https://github.com/SakshamDev2005"
-      }
-    }
-    </script>
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "LanShare",
+    "url": "https://lanshare.netlify.app/",
+    "alternateName": ["LAN Share", "P2P Browser File Sharing", "No-App File Transfer"],
+    "description": "Free peer-to-peer file sharing and chat directly in any browser. No app install, no account, no cloud upload. Uses WebRTC with end-to-end AES-256-GCM encryption. Works on the same Wi-Fi or across different networks via STUN/TURN.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web Browser, Android, iOS, Windows, macOS, Linux",
+    "browserRequirements": "Chrome 80+, Firefox 75+, Safari 15+, Edge 80+",
+    "featureList": [
+      "No app install — works in any modern browser",
+      "Peer-to-peer file transfer via WebRTC DataChannel",
+      "Same Wi-Fi automatic device discovery",
+      "Cross-network file sharing via invite link and QR code",
+      "End-to-end AES-256-GCM encryption",
+      "SHA-256 file integrity verification",
+      "No cloud upload — files never touch a server",
+      "No account or sign-up required",
+      "Real-time peer-to-peer text and file chat",
+      "Unlimited file size (chunked streaming)",
+      "Works on Android, iPhone, Windows, Mac, Linux",
+      "Native Android app via Capacitor",
+      "Offline file access via browser IndexedDB",
+      "Transfer speed display and progress tracking"
+    ],
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD",
+      "availability": "https://schema.org/InStock"
+    },
+    "softwareVersion": "4.0",
+    "datePublished": "2026-04-01",
+    "dateModified": "2026-11-23",
+    "isAccessibleForFree": true,
+    "author": {
+      "@type": "Person",
+      "name": "Saksham",
+      "url": "https://github.com/SakshamDev2005"
+    },
+    "sameAs": [
+      "https://github.com/SakshamDev2005/LAN-Share"
+    ]
+  }
+  </script>
 
-  <!-- ─── Site Identity — JSON-LD ──────────────────────────────────── -->
+  <!-- ─── JSON-LD: WebSite ───────────────────────────────────────────── -->
   <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "LanShare",
-      "url": "https://lanshare.netlify.app/",
-      "alternateName": "Cross-Network P2P File Sharing",
-      "description": "Free peer-to-peer file sharing and chat between any two devices on any network — same Wi-Fi, different networks, or mobile data. No cloud, no account.",
-      "publisher": {
-        "@type": "Person",
-        "name": "Saksham (SyberVerse)",
-        "url": "https://github.com/SakshamDev2005"
-      }
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "LanShare",
+    "url": "https://lanshare.netlify.app/",
+    "description": "Free browser-based P2P file sharing and chat. No app install. Works across Wi-Fi and different networks.",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "https://lanshare.netlify.app/?room={search_term_string}",
+      "query-input": "required name=search_term_string"
+    },
+    "publisher": {
+      "@type": "Person",
+      "name": "Saksham",
+      "url": "https://github.com/SakshamDev2005"
     }
-    </script>
+  }
+  </script>
 
-  <!-- ─── Page Schema (updated dynamically by App.jsx per route) ──────── -->
-  <script id="page-schema" type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebPage",
-      "name": "LanShare — Free Cross-Network P2P File Sharing",
-      "url": "https://lanshare.netlify.app/",
-      "description": "Share files peer-to-peer across any network — same Wi-Fi, different Wi-Fi, or mobile data. End-to-end encrypted, no account required.",
-      "isPartOf": {
-        "@type": "WebSite",
-        "name": "LanShare",
-        "url": "https://lanshare.netlify.app/"
-      },
-      "about": {
-        "@type": "Thing",
-        "name": "Cross-network peer-to-peer file sharing and chat"
-      },
-      "author": {
-        "@type": "Person",
-        "name": "Saksham (SyberVerse)",
-        "url": "https://github.com/SakshamDev2005"
-      }
-    }
-    </script>
-
-  <!-- ─── FAQ Schema ────────────────────────────────────────────────── -->
+  <!-- ─── JSON-LD: FAQPage ───────────────────────────────────────────── -->
   <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "Can LanShare transfer files between different networks?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes. LanShare uses WebRTC with STUN and TURN relay to connect devices across different networks — different Wi-Fi routers, mobile data to Wi-Fi, or Jio to Airtel. Click Share Anywhere to generate an invite link, share it with the other device, and both devices connect peer-to-peer regardless of network."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "How does LanShare transfer files?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "LanShare uses WebRTC DataChannels to send files directly between browsers. For same-network devices, it connects directly. For cross-network, it uses STUN for NAT traversal or TURN relay when direct connections aren't possible. All transfers are AES-256-GCM encrypted end-to-end."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Do I need to install anything or create an account?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "No installation and no account required on the web. Just open lanshare.netlify.app on both devices and use Share Anywhere to connect. An Android app is also available via Capacitor for native mobile use."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Is LanShare free?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes, completely free and open-source under MIT license. No ads, no premium tier, no data collection."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Is my data private and secure?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes. Every file and chat message is encrypted with AES-256-GCM before it leaves your device. The signaling server only sees public keys and routes connection metadata — it never sees file content. TURN relay, when used, forwards encrypted data it cannot decrypt."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "What devices and browsers are supported?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "LanShare works in any modern browser with WebRTC support: Chrome 80+, Firefox 75+, Safari 15+, Edge 80+. This covers Windows, macOS, Linux, iOS, and Android. A native Android app built with Capacitor is also available."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "How large a file can I transfer?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "There is no hard file size limit. LanShare uses streaming reads and chunked DataChannel transmission with backpressure handling, so very large files transfer reliably without loading the entire file into memory."
-          }
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How do I transfer files from Android or iPhone to a PC without a USB cable?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Open lanshare.netlify.app in a browser on both your phone and PC. If both are on the same Wi-Fi, your devices appear automatically in the Peers panel. Select the peer and drop a file to send. No cable, no app install, and no account needed."
         }
-      ]
-    }
-    </script>
+      },
+      {
+        "@type": "Question",
+        "name": "Are my files uploaded to a server?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. LanShare uses WebRTC DataChannels to send files directly between browsers — the file never leaves your devices or touches a server. The signaling server only exchanges connection metadata (not file data) to set up the peer connection."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why aren't my devices showing up on the same Wi-Fi?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Some routers have AP Isolation (also called client isolation or WLAN isolation) enabled, which prevents devices on the same Wi-Fi from seeing each other. If devices don't appear automatically, use Share Anywhere to generate an invite link and connect directly — this works regardless of router settings."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does LanShare work across different networks, like mobile data to Wi-Fi?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Click Share Anywhere on one device, share the generated link or QR code with the second device, and both connect peer-to-peer regardless of which network or ISP each device is on. LanShare uses WebRTC STUN and TURN relay to traverse firewalls and strict carrier NAT."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is there a file size limit?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. LanShare streams large files in chunks without loading the whole file into memory, so it handles multi-gigabyte video files reliably. The only practical limit is your storage space."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is LanShare secure?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. All file and chat data is encrypted with AES-256-GCM before it leaves your device. Keys are exchanged using ECDH P-256 so only the two communicating devices can decrypt the data. WebRTC itself also uses DTLS encryption on the transport layer."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I send files from Android to Windows over Wi-Fi?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Open LanShare in Chrome or another modern browser on both the Android phone and Windows PC. On compatible Wi-Fi networks, select the Windows peer and choose or drop the file. If discovery is blocked, use Share Anywhere and open the private room link or scan the QR code."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I transfer files from iPhone to Windows PC without iTunes?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Open LanShare in Safari or Chrome on the iPhone and in a modern browser on the Windows PC. Join the same peer room, select the PC, and send the file directly. LanShare does not require iTunes, a cable, or an app download."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How can I send large files between devices without cloud storage?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "LanShare streams file chunks directly through an encrypted WebRTC DataChannel, so the file is not uploaded to LanShare. The practical limit is the recipient's available storage and the supported browser or device."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I send text and links from phone to laptop instantly?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Connect both devices to LanShare, select the peer, and open the Chat tab. Text and links are sent immediately through the same encrypted peer connection used for file transfer."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <!-- ─── JSON-LD: WebPage (updated per route by App.jsx) ────────────── -->
+  <script id="page-schema" type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "LanShare — Free Browser P2P File Sharing & Chat",
+    "url": "https://lanshare.netlify.app/",
+    "description": "Transfer files between any devices in any browser — no app, no account, no cloud. Works on the same Wi-Fi or across different networks.",
+    "isPartOf": { "@type": "WebSite", "name": "LanShare", "url": "https://lanshare.netlify.app/" },
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [{ "@type": "ListItem", "position": 1, "name": "Home", "item": "https://lanshare.netlify.app/" }]
+    },
+    "author": { "@type": "Person", "name": "Saksham", "url": "https://github.com/SakshamDev2005" }
+  }
+  </script>
 </head>
 
 <body>
   <div id="root"></div>
+
+  <!--
+    Below-the-fold SEO content.
+    Hidden from the React app UI (which renders into #root above) but fully
+    visible to crawlers, screen readers, and users with JS disabled.
+    Uses a scroll-hint to let Google know this content is genuine and reachable.
+  -->
   <noscript>
-    <main>
-      <h1>LanShare — Free Cross-Network P2P File Sharing and Chat</h1>
-      <p>Share files and chat directly peer-to-peer between any two devices — same Wi-Fi, different networks, or mobile data. WebRTC-powered, end-to-end encrypted, no account required.</p>
-      <p>Use Share Anywhere to connect across different networks with an invite link or QR code. Files are transferred directly between devices and never stored on a server.</p>
-      <a href="https://github.com/SakshamDev2005/Lanshare">View LanShare on GitHub</a>
+    <main style="font-family:sans-serif;max-width:860px;margin:0 auto;padding:40px 24px;color:#c8d8e8;background:#080c10;">
+      <h1>LanShare — Free Browser P2P File Sharing &amp; Chat</h1>
+      <p>Transfer files instantly between any two devices — no app install, no account, no cloud upload. Open lanshare.netlify.app in a browser on both devices and send files directly peer-to-peer.</p>
+      <p>Works on Android, iPhone, Windows, Mac and Linux. Same Wi-Fi or across different networks.</p>
+      <a href="https://github.com/SakshamDev2005/Lanshare" style="color:#00e5a0;">View on GitHub</a>
     </main>
   </noscript>
+
   <script type="module" src="/src/main.jsx"></script>
 </body>
 

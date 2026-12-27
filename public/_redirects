@@ -1,1 +1,7 @@
-/*    /index.html   200
+/how-it-works       /how-it-works.html  200
+/how-it-works.html  /how-it-works.html  200
+/privacy            /privacy.html  200
+/privacy.html       /privacy.html  200
+/phone-to-pc-file-transfer       /phone-to-pc-file-transfer.html  200
+/phone-to-pc-file-transfer.html  /phone-to-pc-file-transfer.html  200
+/*                  /index.html  200

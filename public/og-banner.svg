@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#080c10"/>
+  <rect x="64" y="64" width="1072" height="502" rx="12" fill="#0e1318" stroke="#2a3d54" stroke-width="3"/>
+  <text x="100" y="168" fill="#00e5a0" font-family="monospace" font-size="72" font-weight="700">[LanShare]</text>
+  <text x="100" y="292" fill="#eaf2ff" font-family="sans-serif" font-size="58" font-weight="700">Free Browser P2P</text>
+  <text x="100" y="367" fill="#eaf2ff" font-family="sans-serif" font-size="58" font-weight="700">File Sharing &amp; Chat</text>
+  <text x="100" y="465" fill="#c8d8e8" font-family="monospace" font-size="28" font-weight="700">NO APP INSTALL • ANY BROWSER • INSTANT P2P</text>
+  <text x="100" y="530" fill="#5a7a96" font-family="sans-serif" font-size="26">Android • iPhone • Windows • Mac • Linux</text>
+</svg>

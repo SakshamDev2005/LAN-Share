@@ -1,6 +1,14 @@
 # LanShare — robots.txt
+# https://lanshare.netlify.app/
+
 User-agent: *
 Allow: /
-Disallow:
+
+# Block live session URLs — these contain no indexable content
+Disallow: /*?room=
+Disallow: /*?sig=
+
+# Block Netlify Function endpoints
+Disallow: /.netlify/
 
 Sitemap: https://lanshare.netlify.app/sitemap.xml

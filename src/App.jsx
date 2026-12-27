@@ -395,7 +395,7 @@ const GUIDE_ARTICLES = [
     id: 1, icon: "🚀",
     title: "Getting Started",
     tag: "Beginner", tagColor: "green",
-    summary: "Open LanShare on two devices — same Wi-Fi or different networks. Enter a display name and hit Connect. Your device appears in the Peers panel instantly. No accounts, no installs, no pairing codes needed for nearby devices.",
+    summary: "Open LanShare in a browser on two devices for free browser file transfer. Enter a display name and hit Connect. Nearby devices using a compatible Wi-Fi network appear automatically, with no account, app install, or pairing code.",
   },
   {
     id: 8, icon: "🌐",
@@ -435,7 +435,7 @@ const GUIDE_ARTICLES = [
   },
   {
     id: 4, icon: "🔒",
-    title: "End-to-End Encrypted",
+    title: "End-to-End Encrypted P2P File Transfer",
     tag: "Security", tagColor: "amber",
     summary: "Every transfer is AES-256-GCM encrypted in the browser before it leaves your device. ECDH P-256 key exchange ensures only the two peers can decrypt the data. TURN relay, when used, forwards encrypted packets it cannot read. SHA-256 integrity verification catches any corruption.",
   },
@@ -459,16 +459,34 @@ function GuidePage({ onBack }) {
       <div className="guide-hero">
         <div className="guide-hero-bg" />
         <div className="guide-hero-content">
-          <span className="guide-hero-badge">📖 Feature Guide</span>
-          <h1>LanShare Guide</h1>
-          <p>Share files and chat peer-to-peer across any network — same Wi-Fi, different Wi-Fi, or mobile data. No account, no cloud, end-to-end encrypted.</p>
+          <span className="guide-hero-badge">P2P File Sharing · WebRTC · No App Install</span>
+          <h1>LanShare — Free Browser P2P File Sharing &amp; Chat Guide</h1>
+          <p>Share files over Wi-Fi or across networks with direct browser-to-browser WebRTC file transfer. Send large files, text, and links without app installation, sign-up, or cloud storage.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 4 }}>
             <button className="btn-connect guide-back-btn" onClick={onBack}>⚡ Open Transfer App</button>
-            <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
+            <a className="btn-connect guide-back-btn" href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer"
               style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>★ Star on GitHub</a>
           </div>
         </div>
       </div>
+
+      <section className="guide-seo-section" aria-labelledby="guide-steps-title">
+        <h2 id="guide-steps-title">How to Share Files Over Wi-Fi Without an App</h2>
+        <div className="guide-feature-grid">
+          <article className="guide-feature-card">
+            <h3>1. Open LanShare on two devices</h3>
+            <p>Use Chrome, Safari, Edge, or Firefox. Enter a display name and connect; no LanShare account or app download is required.</p>
+          </article>
+          <article className="guide-feature-card">
+            <h3>2. Discover or join a peer</h3>
+            <p>LanShare discovers nearby devices on compatible local networks. For mobile data or separate networks, create or join a private Share Anywhere room.</p>
+          </article>
+          <article className="guide-feature-card">
+            <h3>3. Send files and text directly</h3>
+            <p>Select the peer, choose or drop files, and send. Chat and links use the same encrypted browser-to-browser WebRTC DataChannel.</p>
+          </article>
+        </div>
+      </section>
 
       <div className="guide-grid">
         {GUIDE_ARTICLES.map((guide) => (
@@ -485,12 +503,48 @@ function GuidePage({ onBack }) {
         ))}
       </div>
 
-      <div style={{ textAlign: "center", padding: "32px 24px 48px", color: "var(--text-dim)", fontSize: 13 }}>
-        <p>LanShare — Open Source · MIT License ·{" "}
-          <a href="https://github.com/SakshamDev2005/Lanshare" target="_blank" rel="noopener noreferrer"
-            style={{ color: "var(--green)", textDecoration: "none" }}>github.com/SakshamDev2005/Lanshare</a>
-        </p>
-      </div>
+      <section className="guide-seo-section" aria-labelledby="guide-faq-title">
+        <h2 id="guide-faq-title">P2P File Sharing and Browser Transfer FAQ</h2>
+        <details className="guide-faq">
+          <summary>How do I transfer files from Android or iPhone to a PC without a USB cable or app?</summary>
+          <p>Open LanShare in a browser on both devices. On compatible Wi-Fi, select the peer and send the file. No cable, app install, account, or iTunes setup is required.</p>
+        </details>
+        <details className="guide-faq">
+          <summary>How do I send files from Android to Windows over Wi-Fi?</summary>
+          <p>Open LanShare in Chrome on Android and in a modern browser on Windows. After discovery, select the Windows peer and choose or drop the file into the share panel.</p>
+        </details>
+        <details className="guide-faq">
+          <summary>How do I transfer files from iPhone to Windows PC without iTunes?</summary>
+          <p>Open LanShare in Safari or Chrome on iPhone and Chrome or Edge on Windows. Join the same local room or a Share Anywhere room, select the PC, and send the file.</p>
+        </details>
+        <details className="guide-faq">
+          <summary>How can I share files between devices on the same Wi-Fi network?</summary>
+          <p>LanShare displays compatible nearby peers automatically. Select a peer and transfer through WebRTC. Router AP isolation or a VPN may block discovery, in which case use a room link.</p>
+        </details>
+        <details className="guide-faq">
+          <summary>How does peer to peer file transfer across different networks work?</summary>
+          <p>Create a Share Anywhere room on one device and send its link or QR code to the other. LanShare uses STUN, TURN, and relay fallback to connect devices across networks or ISPs.</p>
+        </details>
+        <details className="guide-faq">
+          <summary>How can I send large files between devices without cloud storage?</summary>
+          <p>LanShare streams file chunks directly through WebRTC rather than uploading to a cloud server. There is no LanShare server-side file-size limit; storage and browser support are the practical limits.</p>
+        </details>
+        <details className="guide-faq">
+          <summary>How can I send text and links from phone to laptop instantly?</summary>
+          <p>Connect the devices, select the peer, and open the Chat tab or Send panel. Text and links are delivered through the same private P2P connection used for files.</p>
+        </details>
+      </section>
+
+      <footer className="guide-footer">
+        <nav aria-label="Guide footer navigation">
+          <a href="/">Home</a>
+          <a href="/how-it-works.html">How It Works</a>
+          <a href="/phone-to-pc-file-transfer.html">Phone to PC Guide</a>
+          <a href="/privacy.html">Privacy</a>
+          <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+        <p>LanShare — Free Browser P2P File Sharing</p>
+      </footer>
     </div>
   );
 }
@@ -1507,8 +1561,8 @@ export default function App() {
       }
       : activePage === "guide"
         ? {
-          title: "LanShare Guide | Cross-Network P2P File Sharing and Chat",
-          description: "Learn how LanShare shares files and messages peer-to-peer across any network using WebRTC, STUN, and TURN — no cloud uploads, no account required.",
+          title: "LanShare Guide — Free Browser P2P File Sharing & Chat (No App)",
+          description: "Learn WebRTC P2P file sharing, Wi-Fi transfer, cross-network rooms, local chat, and encrypted browser-to-browser sending with no app install or cloud upload.",
           path: "/guide",
           name: "LanShare Feature Guide",
         }
@@ -1904,13 +1958,132 @@ export default function App() {
         <footer className="footer" role="contentinfo">
           <span>P2P via WebRTC — files never touch the server</span>
           <span className="footer-sep">·</span>
+          <a href="/how-it-works.html">How It Works</a>
+          <span className="footer-sep">·</span>
+          <a href="/phone-to-pc-file-transfer.html">Phone to PC</a>
+          <span className="footer-sep">·</span>
+          <a href="/privacy.html">Privacy</a>
+          <span className="footer-sep">·</span>
+          <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer">GitHub</a>
           {myFingerprint && <><span className="footer-sep">·</span><span className="footer-fp" title={myFingerprint}>🔒 E2E</span></>}
           {myIP && <><span className="footer-sep">·</span><span>IP: <code>{myIP}</code></span></>}
           {myShares.length > 0 && <><span className="footer-sep">·</span><span className="footer-sharing">Sharing {myShares.length} file{myShares.length !== 1 ? "s" : ""}</span></>}
         </footer>
         {activePage === 'app' && <BottomNav activeTab={mobileTab} onChange={setMobileTab} />}
       </div>
+      {activePage === 'app' && <SeoHomepage />}
     </>
+  );
+}
+
+function SeoHomepage() {
+  return (
+    <main className="seo-homepage" aria-label="LanShare browser P2P file sharing guide">
+      <section className="seo-section">
+        <h1>LanShare — Free Browser P2P File Sharing &amp; Chat (No App Install)</h1>
+        <p>
+          LanShare is private P2P file sharing for the browser, with direct WebRTC file transfer and
+          instant text chat. Use it for local file transfer over Wi-Fi, browser file sharing between
+          a phone and laptop, or direct file transfer across different networks. It is a no upload
+          file sharing alternative to cloud links and a practical AirDrop alternative for Windows,
+          Android, iPhone, and Mac.
+        </p>
+        <p>
+          Open LanShare on two devices and share files, links, or text without a cable, app download,
+          account, or file-hosting subscription. The peer-to-peer connection is established with
+          WebRTC; files move in chunks directly between browsers rather than through server storage.
+          LanShare supports automatic discovery on the same Wi-Fi and private cross-network room
+          links for mobile data, separate routers, offices, and home networks.
+        </p>
+      </section>
+
+      <section className="seo-section" aria-labelledby="how-it-works-title">
+        <h2 id="how-it-works-title">How to Share Files Over Wi-Fi Without an App</h2>
+        <ol className="seo-steps">
+          <li><strong>Open LanShare on two devices.</strong> The app runs entirely in Chrome, Edge, Firefox, or Safari; there is no download or account setup.</li>
+          <li><strong>Discover or join a peer.</strong> Devices on compatible networks appear automatically. For different networks, use Share Anywhere and send the room link or QR code.</li>
+          <li><strong>Send files and chat directly.</strong> LanShare establishes an encrypted browser-to-browser DataChannel and transfers files, text, and links without cloud storage.</li>
+        </ol>
+      </section>
+
+      <section className="seo-section" aria-labelledby="features-title">
+        <h2 id="features-title">Free Browser File Transfer Features</h2>
+        <h3>End-to-End Encrypted P2P File Transfer</h3>
+        <p>
+          LanShare encrypts payloads with AES-256-GCM and ECDH P-256 key exchange, while WebRTC DTLS
+          protects the transport. The shared session key is derived by the two devices rather than
+          stored in a cloud account.
+        </p>
+        <h3>Transfer Files Without App or Cable</h3>
+        <p>
+          Send documents, photos, videos, archives, and links from Android to Windows, iPhone to PC,
+          or Mac to Linux. LanShare streams large files in chunks, displays transfer progress, verifies
+          integrity with SHA-256, and does not impose a server-side file-size limit.
+        </p>
+        <h3>Local Network Chat &amp; Link Sync</h3>
+        <p>
+          The Chat tab sends text and links instantly alongside files through the same private peer
+          connection. Clipboard requests use a trust prompt and remain separate from file storage.
+        </p>
+        <h3>Cross-Network P2P Rooms</h3>
+        <p>
+          Private P2P file sharing across different networks works with a room link or QR code.
+          STUN discovers NAT paths, TURN provides a relay where needed, and WebSocket relay fallback
+          keeps transfers available behind restrictive networks.
+        </p>
+      </section>
+
+      <section className="seo-section" aria-labelledby="faq-title">
+        <h2 id="faq-title">LanShare FAQ</h2>
+        <details>
+          <summary>How do I transfer files from Android or iPhone to a PC without a USB cable or app?</summary>
+          <p>Open LanShare in a browser on the phone and PC. When discovery works, select the peer and choose or drop a file. No cable, app install, account, or iTunes setup is needed.</p>
+        </details>
+        <details>
+          <summary>How do I send files from Android to Windows over Wi-Fi?</summary>
+          <p>Open LanShare in Chrome on Android and a modern browser on Windows. After both peers connect on compatible Wi-Fi, select the Windows peer and send the file directly.</p>
+        </details>
+        <details>
+          <summary>How do I transfer files from iPhone to Windows PC without iTunes?</summary>
+          <p>Open LanShare in Safari or Chrome on the iPhone and in a browser on Windows. Join the same room or compatible Wi-Fi network, select the PC peer, and send the file.</p>
+        </details>
+        <details>
+          <summary>How can I share files between devices on the same Wi-Fi network?</summary>
+          <p>LanShare automatically discovers peers that are using the same compatible public network context. Select the nearby peer and transfer with WebRTC. AP isolation or a VPN may require an invite room instead.</p>
+        </details>
+        <details>
+          <summary>Why aren't my devices showing up on the same Wi-Fi?</summary>
+          <p>Router AP isolation, client isolation, corporate Wi-Fi rules, or VPN behavior can prevent nearby-device discovery. If automatic discovery fails, use Share Anywhere to generate a private room link or QR code.</p>
+        </details>
+        <details>
+          <summary>How does peer to peer file transfer across different networks work?</summary>
+          <p>One device creates a Share Anywhere room and sends the link or QR code to the second device. LanShare uses STUN, TURN, and relay fallback to establish a private browser connection across networks or ISPs.</p>
+        </details>
+        <details>
+          <summary>How can I send large files between devices without cloud storage?</summary>
+          <p>LanShare streams large files in chunks through WebRTC instead of uploading them to cloud storage. There is no LanShare server-side file-size limit; storage space and browser/device performance remain the practical limits.</p>
+        </details>
+        <details>
+          <summary>How can I send text and links from phone to laptop instantly?</summary>
+          <p>Connect both devices, select the peer, and open the Chat tab. Text and links move immediately through the same encrypted P2P connection used for file transfer.</p>
+        </details>
+        <details>
+          <summary>Is end-to-end encrypted P2P file transfer in a browser secure?</summary>
+          <p>LanShare encrypts payload data with AES-256-GCM, derives peer keys with ECDH P-256 and HKDF-SHA-256, and uses WebRTC DTLS transport protection. Files are not copied to LanShare server storage.</p>
+        </details>
+      </section>
+
+      <footer className="seo-footer">
+        <nav aria-label="SEO footer navigation">
+          <a href="/">Home</a>
+          <a href="/how-it-works.html">How It Works</a>
+          <a href="/phone-to-pc-file-transfer.html">Phone to PC Guide</a>
+          <a href="/phone-to-pc-file-transfer.html">Phone to PC Guide</a>
+          <a href="/privacy.html">Privacy</a>
+          <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+      </footer>
+    </main>
   );
 }
 
@@ -1934,8 +2107,8 @@ function GlobalStyles() {
       @supports not (height: 100dvh) {
         :root { --app-height: 100vh; }
       }
-      html { height: 100%; overflow: hidden; }
-      body, #root { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; overflow: hidden; -webkit-text-size-adjust: 100%; }
+      html { min-height: 100%; overflow-x: hidden; }
+      body, #root { min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
       body::before { content: ""; position: fixed; inset: 0; background-image: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,160,0.01) 2px, rgba(0,229,160,0.01) 3px); pointer-events: none; z-index: 0; }
 
       /* Screen-reader-only utility (hidden visually, available to crawlers & assistive tech) */
@@ -2010,6 +2183,20 @@ function GlobalStyles() {
       .guide-card-title { font-family: var(--font-sans); font-size: 15px; font-weight: 600; color: var(--text-bright); margin-bottom: 6px; line-height: 1.3; }
       .guide-card-meta { display: flex; align-items: center; gap: 8px; }
       .guide-card-summary { font-size: 13px; color: var(--text); line-height: 1.65; margin-top: 12px; }
+      .guide-seo-section { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; }
+      .guide-seo-section h2 { font-family: var(--font-sans); font-size: 22px; color: var(--text-bright); margin-bottom: 16px; }
+      .guide-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+      .guide-feature-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+      .guide-feature-card h3 { color: var(--green); font-family: var(--font-mono); font-size: 13px; margin-bottom: 8px; }
+      .guide-feature-card p { color: var(--text); font-size: 13px; line-height: 1.65; }
+      .guide-faq { border: 1px solid var(--border); background: var(--bg2); border-radius: var(--radius); margin: 8px 0; }
+      .guide-faq summary { cursor: pointer; color: var(--text-bright); font-weight: 600; padding: 14px 16px; }
+      .guide-faq p { color: var(--text); padding: 0 16px 14px; line-height: 1.65; }
+      .guide-footer { border-top: 1px solid var(--border); max-width: 1200px; margin: 0 auto; padding: 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+      .guide-footer nav { display: flex; gap: 14px; flex-wrap: wrap; }
+      .guide-footer a { color: var(--text-dim); font-family: var(--font-mono); font-size: 11px; text-decoration: none; }
+      .guide-footer a:hover { color: var(--green); }
+      .guide-footer p { color: var(--text-dim); font-family: var(--font-mono); font-size: 10px; }
       .guide-tag { font-family: var(--font-mono); font-size: 9px; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.5px; }
       .guide-tag-green { background: rgba(0,229,160,0.1); color: var(--green); border: 1px solid rgba(0,229,160,0.25); }
       .guide-tag-blue { background: rgba(30,144,255,0.1); color: var(--blue); border: 1px solid rgba(30,144,255,0.25); }
@@ -2233,6 +2420,24 @@ function GlobalStyles() {
       .footer code { color: var(--blue); word-break: break-all; }
       .footer-sep { color: var(--border-bright); }
       .footer-sharing { color: var(--green); }
+      .footer a { color: var(--text-dim); text-decoration: none; }
+      .footer a:hover { color: var(--green); }
+
+      .seo-homepage { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 64px 24px 40px; background: var(--bg); border-top: 1px solid var(--border); }
+      .seo-section { margin-bottom: 36px; }
+      .seo-section h1 { color: var(--text-bright); font-size: clamp(28px, 5vw, 44px); line-height: 1.12; margin-bottom: 18px; }
+      .seo-section h2 { color: var(--green); font-family: var(--font-mono); font-size: 20px; margin-bottom: 14px; }
+      .seo-section p { color: var(--text); line-height: 1.75; margin: 10px 0; }
+      .seo-steps { list-style: decimal; padding-left: 22px; color: var(--text); }
+      .seo-steps li { padding: 7px 0 7px 8px; line-height: 1.75; }
+      .seo-steps strong { color: var(--text-bright); }
+      .seo-section details { border: 1px solid var(--border); background: var(--bg2); border-radius: var(--radius); margin: 8px 0; }
+      .seo-section summary { cursor: pointer; color: var(--text-bright); font-weight: 600; padding: 14px 16px; }
+      .seo-section details p { padding: 0 16px 14px; }
+      .seo-footer { border-top: 1px solid var(--border); padding-top: 20px; }
+      .seo-footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
+      .seo-footer a { color: var(--text-dim); font-family: var(--font-mono); font-size: 12px; text-decoration: none; }
+      .seo-footer a:hover { color: var(--green); }
 
       /* Modal */
       .modal-overlay { position: fixed; inset: 0; background: rgba(8,12,16,0.95); display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(4px); padding: 16px; }
@@ -2381,6 +2586,8 @@ function GlobalStyles() {
         .guide-hero h1 { font-size: 24px; }
         .guide-grid { grid-template-columns: 1fr; padding: 0 12px 32px; }
         .guide-card { padding: 18px; }
+        .guide-seo-section { padding: 0 12px 32px; }
+        .guide-feature-grid { grid-template-columns: 1fr; }
 
         /* Send area adjustments */
         .send-hint { font-size: 12px; padding: 8px 0; }

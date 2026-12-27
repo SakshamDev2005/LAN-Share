@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Transfer Files from Phone to PC Without Cable or App | LanShare</title>
+  <meta name="description" content="Learn how to send files from Android to Windows or iPhone to Windows PC over Wi-Fi without a cable, app, iTunes, or cloud storage using LanShare WebRTC.">
+  <link rel="canonical" href="https://lanshare.netlify.app/phone-to-pc-file-transfer.html">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="LanShare">
+  <meta property="og:title" content="Phone to PC File Transfer Without a Cable or App">
+  <meta property="og:description" content="Send files from Android or iPhone to Windows directly over Wi-Fi using browser P2P file sharing.">
+  <meta property="og:url" content="https://lanshare.netlify.app/phone-to-pc-file-transfer.html">
+  <meta property="og:image" content="https://lanshare.netlify.app/og-banner.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Phone to PC File Transfer Without a Cable or App">
+  <meta name="twitter:description" content="Free browser P2P file transfer for Android, iPhone, and Windows.">
+  <meta name="twitter:image" content="https://lanshare.netlify.app/og-banner.png">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/seo.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    "name": "Transfer files from a phone to a PC without a cable or app",
+    "description": "Send Android or iPhone files to Windows using LanShare browser P2P file sharing.",
+    "step": [
+      {"@type":"HowToStep","position":1,"name":"Open LanShare","text":"Open lanshare.netlify.app in a browser on the phone and Windows PC."},
+      {"@type":"HowToStep","position":2,"name":"Connect the peers","text":"Use automatic discovery on the same compatible Wi-Fi network or create a Share Anywhere room."},
+      {"@type":"HowToStep","position":3,"name":"Send the file","text":"Select the PC peer, choose or drop the file, and keep both browser tabs open until transfer completes."}
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="nav-inner" aria-label="Primary navigation">
+      <a class="brand" href="/">[LanShare]</a>
+      <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/how-it-works.html">How It Works</a>
+        <a href="/phone-to-pc-file-transfer.html" aria-current="page">Phone to PC</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <header class="hero">
+      <h1>Transfer Files from Phone to PC Without a Cable or App</h1>
+      <p>Use LanShare to send files from Android or iPhone to Windows over Wi-Fi or across networks with no cloud upload and no app installation.</p>
+    </header>
+
+    <section class="seo-section">
+      <h2>How to send files from Android to Windows over Wi-Fi</h2>
+      <div class="card-grid">
+        <article class="card"><h3>1. Open LanShare</h3><p>Open <strong>lanshare.netlify.app</strong> in Chrome or another modern browser on the Android phone and Windows PC.</p></article>
+        <article class="card"><h3>2. Connect peers</h3><p>Join the same compatible Wi-Fi network. LanShare may show the PC automatically in the Peers panel.</p></article>
+        <article class="card"><h3>3. Send and receive</h3><p>Select the Windows peer, choose or drop the file, and keep both browser tabs open until the transfer finishes.</p></article>
+      </div>
+    </section>
+
+    <section class="seo-section">
+      <h2>How to transfer files from iPhone to Windows PC without iTunes</h2>
+      <p>Open LanShare in Safari or Chrome on iPhone and in Chrome or Edge on Windows. No iTunes pairing, USB cable, or Apple app download is required. Connect both devices through normal discovery or Share Anywhere, select the Windows peer, and send the file directly through WebRTC.</p>
+      <p>For a large video or photo set, LanShare streams the transfer in chunks instead of requiring the complete file to be uploaded to a server. Leave both browser tabs active and retain enough storage on the Windows PC.</p>
+    </section>
+
+    <section class="seo-section">
+      <h2>When devices are on different networks</h2>
+      <p>Use <strong>Share Anywhere</strong> on one device, then send the private room link or QR code to the second device. A phone on mobile data can connect to a laptop on Wi-Fi or a computer at another network location.</p>
+      <p>LanShare uses STUN for NAT discovery and TURN or WebSocket relay fallback if strict network rules block direct WebRTC. The signaling room coordinates peers, while file payloads remain encrypted peer-to-peer.</p>
+    </section>
+
+    <section class="seo-section">
+      <h2>Phone to PC troubleshooting</h2>
+      <details><summary>The phone and PC are not discovered</summary><p>Disable a VPN temporarily or confirm that Wi-Fi settings allow local device communication. Guest networks and routers with AP isolation may hide nearby peers.</p></details>
+      <details><summary>The browser cannot display a saved file</summary><p>Allow browser downloads and storage permissions. On Android, the native app can save received files through Capacitor Filesystem.</p></details>
+      <details><summary>The transfer is slow or relayed</summary><p>Try the same Wi-Fi network, turn off VPN routing, or ensure a configured TURN relay is reachable. Relayed WebRTC transfers remain encrypted, but relay bandwidth can limit speed.</p></details>
+    </section>
+
+    <section class="seo-section">
+      <h2>Why this is an alternative to AirDrop or cloud transfer</h2>
+      <p>LanShare provides a browser P2P file transfer path for Android, iPhone, Windows, Mac, Linux, and ChromeOS without relying on Apple or Microsoft ecosystem pairing. It does not upload files to a cloud host or impose a LanShare server-side file-size limit. The practical limit is the recipient's storage and browser capabilities.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>P2P via WebRTC — files never touch the server</span>
+      <nav aria-label="Footer navigation">
+        <a href="/">Home</a>
+        <a href="/how-it-works.html">How It Works</a>
+        <a href="/phone-to-pc-file-transfer.html">Phone to PC Guide</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="https://github.com/SakshamDev2005/LAN-Share" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
