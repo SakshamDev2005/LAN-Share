@@ -1,45 +1,52 @@
-# LanShare — P2P LAN File Transfer
+# LanShare — Instant Peer-to-Peer File Sharing
 
-LAN Share is a fast, open-source file sharing application that lets you transfer files between devices on the same local network — without internet, cloud services, or external servers.
-Built with C++ and Qt, it enables secure, peer-to-peer file transfers with minimal setup, making it ideal for quick sharing across laptops, desktops, and local environments.
+**LanShare** lets you send files, text, links, and messages directly between devices — right from your browser. No account, no sign-up, no app required, and no cloud uploads.
 
-Link -> [LanShare](https://lanshare.netlify.app)
+Try it live: **[lanshare.netlify.app](https://lanshare.netlify.app)**
 
-**No files ever touch the signaling server** — they transfer peer-to-peer.
+---
 
-## Architecture
+## Why Use LanShare?
 
-```
-Device A ──WebSocket──► Signaling Server ◄──WebSocket── Device B
-Device A ◄────────────── WebRTC P2P DataChannel ──────────────► Device B
-                          (actual file bytes)
-```
+- **Fast & Direct** — Files go straight from one device to another instead of being uploaded to a cloud drive first.
+- **Private & Secure** — Transfers are protected with end-to-end encryption, so only the sender and receiver can access them.
+- **No Setup Needed** — Open the link on two devices and start sharing in seconds.
+- **Works Nearby or Anywhere** — Share automatically with devices on the same Wi-Fi, or send a private invite link / QR code to connect across different networks.
+- **More Than Files** — Send text snippets, links, clipboard content, or chat privately in real time.
+- **Cross-Device** — Works smoothly on phones, tablets, laptops, and desktops (including Android support and installable web app capability).
 
-The signaling server only exchanges WebRTC handshake messages (offer/answer/ICE candidates).
-
+---
 
 ## How It Works
 
-| Step | Description |
-|------|-------------|
-| 1 | Both clients connect to the WebSocket signaling server |
-| 2 | Server assigns each peer a UUID and broadcasts the peer list |
-| 3 | Sender creates an `RTCPeerConnection` + `DataChannel` and sends an SDP offer via the signaling server |
-| 4 | Receiver replies with an SDP answer |
-| 5 | ICE candidates are exchanged to establish the direct path |
-| 6 | DataChannel opens — file is chunked (64 KB pieces) and sent as `ArrayBuffer` |
-| 7 | Receiver reassembles chunks into a `Blob` and triggers a browser download |
+1. **Open LanShare** on both devices and pick a name.
+2. **Connect** automatically on the same network, or share a temporary invite link / QR code for different networks.
+3. **Select a device** and send files, text, or a message.
+4. **Receive instantly** — saved straight to the other device.
 
-## Notes
+---
 
-- Works on LAN (same Wi-Fi or Ethernet) and Bluetooth PAN
-- STUN servers (Google) are used for ICE — no TURN server configured, so devices must be on the same network
-- Multiple simultaneous transfers are supported
-- No size limit beyond your browser's memory for the receiver-side reassembly
+## Overview (For Technical Readers)
 
-## Tech Stack
+LanShare is a peer-to-peer web and mobile file-sharing platform built for speed, reliability, and privacy:
 
-- **Frontend**: React 18 + Vite + WebRTC (`RTCPeerConnection`, `RTCDataChannel`)
-- **Signaling Server**: Node.js + `ws` (WebSocket library)
-- **Discovery**: Signaling server broadcasts connected peer list
-- **Transfer**: Direct WebRTC DataChannel, chunked `ArrayBuffer` streaming
+- **Direct Transfers:** Uses **WebRTC** for direct browser-to-browser data transfer, with smart connectivity handling when networks are restrictive.
+- **Security:** End-to-end encrypted sessions with modern browser cryptography and integrity checks. Chat is session-only.
+- **Performance:** Optimized for large files, multiple small files, and mobile reliability without needing external storage servers.
+- **Core Technologies:** React, Vite, WebRTC, Node.js, WebSockets, Web Crypto API, PWA, and Capacitor (Android).
+
+> Detailed implementation, deployment, and infrastructure internals are intentionally omitted from this public overview.
+
+---
+
+## Supported Devices
+
+Works in modern browsers across **Windows, macOS, Linux, Android, and iOS** (Chrome, Edge, Firefox, Safari).
+
+---
+
+## Author
+
+Created by **Saksham (SyberVerse)** — [GitHub](https://github.com/SakshamDev2005)
+
+*All rights reserved unless otherwise licensed in this repository.*
